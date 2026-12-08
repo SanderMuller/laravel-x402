@@ -78,10 +78,6 @@ No public-API change in this adapter; no config-key change, no env-var change, n
   $spec = RequirePayment::using('0.01');
   $spec->payTo($address);                      // <-- value discarded; spec unchanged
   Route::get('/x', X)->middleware($spec);
-  
-  
-  
-  
   ```
   Fix by chaining or assigning: `$spec = $spec->payTo($address);`.
 - **Direct property writes now raise `Error: Cannot modify readonly property`.** Search call sites for assignments to `MiddlewareSpec::$amount|asset|network|payTo|description|skipWhen` — none exist in this package, but downstream code that reached past the public API will need to be rewritten to use the fluent setters.
