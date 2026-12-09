@@ -81,56 +81,72 @@ final class ListRoutesCommand extends Command
      */
     private function matchX402(mixed $middleware): ?array
     {
-        if (is_string($middleware)) {
-            $aliases = [
-                RequirePayment::class => 'RequirePayment',
-                RequirePaymentFromBots::class => 'RequirePaymentFromBots',
-                'x402' => 'RequirePayment',
-                'x402.bots' => 'RequirePaymentFromBots',
-            ];
+        if (! is_string($middleware)) {
+            return null;
+        }
 
-            foreach ($aliases as $needle => $kind) {
-                if (! str_starts_with($middleware, $needle . ':') && $middleware !== $needle) {
-                    continue;
-                }
+        $aliases = [
+            RequirePayment::class => 'RequirePayment',
+            RequirePaymentFromBots::class => 'RequirePaymentFromBots',
+            'x402' => 'RequirePayment',
+            'x402.bots' => 'RequirePaymentFromBots',
+        ];
 
-                $params = $middleware === $needle ? '' : substr($middleware, strlen($needle) + 1);
-
-                if (str_starts_with($params, MiddlewareSpec::TOKEN_PREFIX)) {
-                    try {
-                        $spec = MiddlewareSpec::decode($params, RequirePayment::class);
-                    } catch (Throwable) {
-                        // Corrupt or signed-with-different-key payload — fall
-                        // through to the legacy-triple parse so the row still
-                        // renders (with placeholders) instead of vanishing.
-                        $spec = null;
-                    }
-
-                    if ($spec instanceof MiddlewareSpec) {
-                        return [
-                            $kind,
-                            $spec->amount,
-                            $spec->asset,
-                            $spec->network,
-                            $spec->payTo ?? '(default)',
-                            $spec->skipWhen instanceof Closure ? 'yes' : 'no',
-                        ];
-                    }
-                }
-
-                $parts = explode(',', $params);
-
-                return [
-                    $kind,
-                    $parts[0] ?? '?',
-                    $parts[1] ?? 'USDC',
-                    $parts[2] ?? 'base',
-                    '(default)',
-                    'no',
-                ];
+        foreach ($aliases as $needle => $kind) {
+            if (! str_starts_with($middleware, $needle . ':') && $middleware !== $needle) {
+                continue;
             }
+
+            $params = $middleware === $needle ? '' : substr($middleware, strlen($needle) + 1);
+
+            return $this->describeSpecToken($kind, $params) ?? $this->describeTriple($kind, $params);
         }
 
         return null;
+    }
+
+    /**
+     * @return array{string, string, string, string, string, string}|null
+     */
+    private function describeSpecToken(string $kind, string $params): ?array
+    {
+        if (! str_starts_with($params, MiddlewareSpec::TOKEN_PREFIX)) {
+            return null;
+        }
+
+        try {
+            $spec = MiddlewareSpec::decode($params, RequirePayment::class);
+        } catch (Throwable) {
+            // Corrupt or signed-with-different-key payload — the caller falls
+            // back to the legacy-triple parse so the row still renders (with
+            // placeholders) instead of vanishing.
+            return null;
+        }
+
+        return [
+            $kind,
+            $spec->amount,
+            $spec->asset,
+            $spec->network,
+            $spec->payTo ?? '(default)',
+            $spec->skipWhen instanceof Closure ? 'yes' : 'no',
+        ];
+    }
+
+    /**
+     * @return array{string, string, string, string, string, string}
+     */
+    private function describeTriple(string $kind, string $params): array
+    {
+        $parts = explode(',', $params);
+
+        return [
+            $kind,
+            $parts[0] ?? '?',
+            $parts[1] ?? 'USDC',
+            $parts[2] ?? 'base',
+            '(default)',
+            'no',
+        ];
     }
 }

@@ -27,6 +27,20 @@ parameters:
         narrow_param: false
         narrow_return: true
 
+    # symplify/phpstan-rules 14.17 loads every rule set and turns it on by
+    # default. Before that none of them ran here, so keep them off.
+    symplify:
+        naming: false
+        complexity: false
+        configurable: false
+        static: false
+        modern: false
+        symfony: false
+        symfonyConfig: false
+        doctrine: false
+        collections: false
+        phpunit: false
+
     cognitive_complexity:
         class: 80
         function: 20
