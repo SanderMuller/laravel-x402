@@ -43,7 +43,7 @@ trait RecordsPayments
 
         $this->upsert($identity, [
             'status' => Payment::STATUS_SETTLED,
-            'resource' => $event->resource,
+            'resource' => mb_substr($event->resource, 0, 2048),
             'payer' => $identity->from,
             'pay_to' => $event->challenge->payTo,
             'amount' => $event->result->amount ?? $event->challenge->amount,
@@ -68,7 +68,7 @@ trait RecordsPayments
 
         $this->upsert($identity, [
             'status' => Payment::STATUS_PENDING,
-            'resource' => $event->resource,
+            'resource' => mb_substr($event->resource, 0, 2048),
             'payer' => $identity->from,
             'pay_to' => $event->challenge->payTo,
             'amount' => $event->result->amount ?? $event->challenge->amount,
@@ -93,7 +93,7 @@ trait RecordsPayments
 
         $this->upsert($identity, [
             'status' => Payment::STATUS_REJECTED,
-            'resource' => $event->resource,
+            'resource' => mb_substr($event->resource, 0, 2048),
             'payer' => $identity->from,
             'pay_to' => $event->challenge->payTo,
             'amount' => $event->challenge->amount,

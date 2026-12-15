@@ -99,6 +99,24 @@ it('settled event writes a row with the right columns', function (): void {
         ->and($row->settled_at)->not->toBeNull();
 });
 
+it('shortens a URL that is too long for the column', function (PaymentSettled|PaymentPending|PaymentRejected $event): void {
+    event($event);
+
+    expect(Payment::query()->sole()->resource)->toBe(mb_substr($event->resource, 0, 2048));
+})->with(function (): array {
+    $payment = [
+        'resource' => 'https://example.test/premium?q=' . str_repeat('é', 3000),
+        'challenge' => recordPaymentChallenge(),
+        'signature' => recordPaymentSignature('0x' . str_repeat('9', 64)),
+    ];
+
+    return [
+        'settled' => [new PaymentSettled(...$payment, result: new SettleResult(success: true, transaction: '0xtxhash', network: 'eip155:8453', payer: '0xpayer'))],
+        'pending' => [new PaymentPending(...$payment, result: SettleResult::pending(tracker: '0xslow', network: 'eip155:8453', transaction: '0xslow'))],
+        'rejected' => [new PaymentRejected(...$payment, reason: 'insufficient-funds')],
+    ];
+});
+
 it('rejected event writes a row with reason and no transaction', function (): void {
     $nonce = '0x' . str_repeat('b', 64);
 
