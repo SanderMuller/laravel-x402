@@ -1,5 +1,20 @@
 # Upgrading
 
+## From 0.8.x to 0.9.0
+
+### The deprecated `BotDetector` and `FakeFacilitator` are gone
+
+Both were deprecated in 0.5.0. Use the `php-x402` classes, which have the same
+methods:
+
+```diff
+-use X402\Laravel\Detection\BotDetector;
++use X402\Server\BotDetector;
+
+-use X402\Laravel\Testing\FakeFacilitator;
++use X402\Testing\FakeFacilitator;
+```
+
 ## From 0.7.x to 0.8.0
 
 `0.8.0` raises the platform floor. No adapter API changed, but the

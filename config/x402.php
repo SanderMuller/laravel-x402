@@ -223,7 +223,7 @@ return [
     | matches a known AI agent / scraper pattern. Humans pass through free.
     |
     | - "patterns": full override of the built-in list. Leave null to use
-    |   the curated default (see X402\Laravel\Detection\BotDetector).
+    |   the curated default (see X402\Server\BotDetector).
     | - "extra_patterns": appended to the active list — useful for adding
     |   one-off agents without redefining the entire set.
     */

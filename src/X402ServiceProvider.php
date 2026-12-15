@@ -43,7 +43,6 @@ use X402\Laravel\Console\ListRoutesCommand;
 use X402\Laravel\Console\PrunePaymentsCommand;
 use X402\Laravel\Console\TestPaymentCommand;
 use X402\Laravel\Console\VerifyConfigCommand;
-use X402\Laravel\Detection\BotDetector as DeprecatedBotDetector;
 use X402\Laravel\Detection\BotPatternConfig;
 use X402\Laravel\Events\PaymentRejected;
 use X402\Laravel\Events\PaymentSettled;
@@ -242,16 +241,6 @@ final class X402ServiceProvider extends ServiceProvider
         };
 
         $this->app->bind(BotDetector::class, $factory);
-
-        // BC alias-shim: adopters who type-hint the deprecated local FQCN
-        // continue to receive a working detector. The wrapper has the same
-        // public API as the upstream class and delegates internally; drop
-        // in 0.6.0 along with src/Detection/BotDetector.php.
-        $this->app->bind(DeprecatedBotDetector::class, function (Application $app): DeprecatedBotDetector {
-            $cfg = BotPatternConfig::fromConfig($app->make(Repository::class));
-
-            return new DeprecatedBotDetector($cfg->patterns, $cfg->extra);
-        });
     }
 
     private function registerWallet(): void
