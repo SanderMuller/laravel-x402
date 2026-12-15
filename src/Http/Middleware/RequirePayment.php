@@ -48,7 +48,7 @@ use X402\Support\PriceParser;
  *
  * Middleware parameters:
  *   - amount       (decimal in human units, e.g. 0.01 USDC = "10000" atomic)
- *   - asset symbol (USDC by default — picks the `x402.assets` entry)
+ *   - asset symbol (USDC by default — picks the `x402.assets` entry; USDC follows the network)
  *   - network slug (base | base-sepolia | ethereum | polygon | arbitrum, or raw CAIP-2)
  *
  * Per-request behaviour:
@@ -224,7 +224,8 @@ final readonly class RequirePayment
 
     private function buildChallenge(string $amount, string $assetSymbol, string $networkSlug, Request $request, ?MiddlewareSpec $spec = null): PaymentRequired
     {
-        $entry = $this->assets->get($assetSymbol);
+        $network = $this->networks->resolve($networkSlug);
+        $entry = $this->assets->forNetwork($assetSymbol, $network);
         $atomic = PriceParser::toAtomic($amount, $entry->decimals);
 
         $payTo = $spec instanceof MiddlewareSpec && $spec->payTo !== null
@@ -236,7 +237,7 @@ final readonly class RequirePayment
 
         return new PaymentRequired(
             scheme: 'exact',
-            network: $this->networks->resolve($networkSlug),
+            network: $network,
             amount: $atomic,
             asset: $entry->address,
             payTo: $payTo,

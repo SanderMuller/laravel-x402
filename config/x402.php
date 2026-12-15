@@ -103,6 +103,10 @@ return [
     | Anything else throws — add new entries here before referencing them.
     | Keep address + decimals + eip712 in sync with the on-chain contract
     | for each asset.
+    |
+    | An entry has one address for all networks, except USDC: a route on
+    | another network charges the USDC contract of that network. Give any
+    | other token one entry per network.
     */
 
     'assets' => [

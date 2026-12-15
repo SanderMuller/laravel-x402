@@ -58,6 +58,22 @@ The shipped config charges USDC on Base mainnet. The default facilitator,
 real money, set `X402_FACILITATOR_URL` to a facilitator that supports Base
 mainnet.
 
+To try payments with the default facilitator, use Base Sepolia:
+
+```php
+Route::get('/premium', PremiumController::class)
+    ->middleware(RequirePayment::using('0.01', network: 'base-sepolia'));
+```
+
+USDC follows the network of the route: the package knows the contract on Base,
+Ethereum, Polygon, Arbitrum and Avalanche, with their testnets, and on Optimism
+mainnet. On any other network, set the address in `x402.assets`.
+
+> [!IMPORTANT]
+> Any other token has one address per `assets` entry, whatever the network of
+> the route. To charge it on more than one network, add an entry per network
+> (for example `PYUSD-ARBITRUM`) and pick it with `->asAsset()`.
+
 ## Recipes
 
 ### Gate a route (flat price)
@@ -91,7 +107,7 @@ Available overrides:
 | Method | Effect |
 |---|---|
 | `->payTo($address)` | Override `x402.recipient` for this route. |
-| `->onNetwork($slug)` | `base`, `base-sepolia`, `ethereum`, `polygon`, `arbitrum`, or raw CAIP-2. |
+| `->onNetwork($slug)` | `base`, `base-sepolia`, `ethereum`, `polygon`, `arbitrum`, or raw CAIP-2. USDC follows the network. |
 | `->asAsset($symbol)` | Charge in this `assets` entry: its address, decimals and EIP-712 domain. |
 | `->describing($text)` | Custom challenge description (otherwise auto-generated). |
 | `->skipWhen($predicate)` | Per-route skip. Returning `true` bypasses enforcement for this route only. |

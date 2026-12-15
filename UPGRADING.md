@@ -140,6 +140,13 @@ methods:
 +use X402\Testing\FakeFacilitator;
 ```
 
+### USDC follows the network of the route
+
+A route on another network used to offer the Base mainnet USDC address, which
+nobody could pay. It now offers the USDC contract of its own network. This
+applies when the configured address is USDC on a different network. Other
+tokens, and USDC entries that already match the network, do not change.
+
 ### Check your facilitator
 
 The default facilitator settles on testnets only, and routes charge on Base

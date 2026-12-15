@@ -6,6 +6,7 @@ namespace X402\Laravel\Support;
 
 use Illuminate\Contracts\Config\Repository;
 use RuntimeException;
+use X402\Schemes\Evm\NetworkRegistry as UsdcRegistry;
 
 /**
  * Lazy singleton registry of asset entries parsed from `x402.assets` and
@@ -71,6 +72,32 @@ final class AssetRegistry
         return $this->entries[$symbol];
     }
 
+    /**
+     * The entry to charge on the given network.
+     *
+     * An entry has one address, but USDC is a different contract on every
+     * network. When the configured address is USDC of another network, this
+     * returns USDC of the given one. Any other entry comes back as configured.
+     */
+    public function forNetwork(string $symbol, string $network): AssetEntry
+    {
+        $entry = $this->get($symbol);
+        $caip2 = UsdcRegistry::toCaip2($network);
+        $usdc = UsdcRegistry::get($caip2);
+
+        if ($usdc === null || in_array($this->usdcNetwork($entry->address), [null, $caip2], true)) {
+            return $entry;
+        }
+
+        return new AssetEntry(
+            symbol: $symbol,
+            address: $usdc['asset'],
+            decimals: $usdc['decimals'],
+            eip712Name: $usdc['eip712Name'],
+            eip712Version: $usdc['eip712Version'],
+        );
+    }
+
     public function has(string $symbol): bool
     {
         return isset($this->entries[$symbol]);
@@ -87,6 +114,17 @@ final class AssetRegistry
     public function knownSymbols(): array
     {
         return array_keys($this->entries);
+    }
+
+    /**
+     * The network on which the address is the known USDC contract, if any.
+     */
+    private function usdcNetwork(string $address): ?string
+    {
+        return array_find(
+            UsdcRegistry::supportedCaip2(),
+            static fn (string $caip2): bool => strcasecmp(UsdcRegistry::get($caip2)['asset'] ?? '', $address) === 0,
+        );
     }
 
     /**

@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Support\Facades\Route;
+use X402\Laravel\Http\Middleware\RequirePayment;
 use X402\Laravel\Support\AssetEntry;
 use X402\Laravel\Support\AssetRegistry;
 
@@ -107,3 +109,37 @@ it('lets x402.assets[symbol] override the x402.asset default for the same symbol
         ->and($entry->eip712Version)
         ->toBe('9');
 });
+
+it('charges the USDC contract of the network the route uses', function (string $network, string $address, string $domainName): void {
+    Route::middleware((string) RequirePayment::using('0.01', network: $network))->get('/offer', fn (): string => 'ok');
+
+    expect(challengeOf($this->get('/offer'))['accepts'][0])->toMatchArray([
+        'amount' => '10000',
+        'asset' => $address,
+        'extra' => ['name' => $domainName, 'version' => '2'],
+    ]);
+})->with([
+    'Base' => ['base', '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', 'USD Coin'],
+    'Base Sepolia' => ['base-sepolia', '0x036CbD53842c5426634e7929541eC2318f3dCF7e', 'USDC'],
+    'Polygon' => ['polygon', '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359', 'USD Coin'],
+    'raw CAIP-2' => ['eip155:42161', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', 'USD Coin'],
+]);
+
+it('keeps an asset as configured when it is not USDC of another network', function (string $address, string $network): void {
+    config()->set('x402.assets.USDC', [
+        'address' => $address,
+        'decimals' => 18,
+        'eip712' => ['name' => 'Configured', 'version' => '9'],
+    ]);
+
+    $entry = AssetRegistry::fromConfig(resolve(Repository::class))->forNetwork('USDC', $network);
+
+    expect($entry->address)->toBe($address)
+        ->and($entry->decimals)->toBe(18)
+        ->and($entry->eip712Name)->toBe('Configured')
+        ->and($entry->eip712Version)->toBe('9');
+})->with([
+    'another token' => ['0x6c3ea9036406852006290770BEdFcAbA0e23A0e8', 'eip155:84532'],
+    'USDC of the same network' => ['0x036cbd53842c5426634e7929541ec2318f3dcf7e', 'eip155:84532'],
+    'a network without a known USDC' => ['0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', 'eip155:7777777'],
+]);
