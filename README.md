@@ -699,6 +699,14 @@ Event::listen(PaymentSettled::class, function (PaymentSettled $e): void {
 });
 ```
 
+If a `PaymentSettled` or `PaymentPending` listener throws, the buyer still gets
+their answer, because they may already be charged. The same holds for a failed
+payment history write. Laravel reports the failure as an
+`X402\Laravel\Exceptions\PaymentListenerException`, with the transaction,
+nonce, payer and amount in its context. The listeners after yours do not run, so
+put work that must not fail on a queue. To refuse a buyer, do it in your
+controller: a page that fails is not charged.
+
 A `PaymentRejected` after a `PaymentPending` for the same payment does not
 always mean that it failed: the facilitator can give an error while the
 transaction still confirms. It failed only if

@@ -17,6 +17,7 @@ use X402\Facilitator\VerifyResult;
 use X402\Laravel\Events\PaymentPending;
 use X402\Laravel\Events\PaymentRejected;
 use X402\Laravel\Events\PaymentSettled;
+use X402\Laravel\Exceptions\PaymentListenerException;
 use X402\Laravel\Support\PaymentContextRegistry;
 use X402\Protocol\PaymentRequired;
 use X402\Protocol\PaymentSignature;
@@ -95,7 +96,7 @@ final readonly class DispatchingFacilitator implements FacilitatorClient
         }
 
         if ($result->success) {
-            $this->events->dispatch(new PaymentSettled(
+            $this->dispatchAfterCharge(new PaymentSettled(
                 result: $result,
                 resource: $resource,
                 challenge: $challenge,
@@ -103,7 +104,7 @@ final readonly class DispatchingFacilitator implements FacilitatorClient
                 context: $captured,
             ));
         } elseif ($result->isPending()) {
-            $this->events->dispatch(new PaymentPending(
+            $this->dispatchAfterCharge(new PaymentPending(
                 result: $result,
                 resource: $resource,
                 challenge: $challenge,
@@ -132,6 +133,26 @@ final readonly class DispatchingFacilitator implements FacilitatorClient
     public function discoverResources(DiscoveryQuery $query = new DiscoveryQuery()): DiscoveryPage
     {
         return $this->inner->discoverResources($query);
+    }
+
+    /**
+     * The buyer is charged, or may be. An exception here would cost them the
+     * content for good: a facilitator does not settle a payment twice.
+     */
+    private function dispatchAfterCharge(PaymentSettled|PaymentPending $event): void
+    {
+        try {
+            $this->events->dispatch($event);
+        } catch (Throwable $throwable) {
+            $failure = new PaymentListenerException($event, $throwable);
+
+            try {
+                report($failure);
+            } catch (Throwable) {
+                // The app's log can fail for the same reason, such as a full disk.
+                error_log($failure->getMessage() . ' ' . json_encode($failure->context()));
+            }
+        }
     }
 
     /**

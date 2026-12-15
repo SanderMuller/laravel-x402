@@ -122,6 +122,15 @@ If you pay in another token, or want to restrict the networks, add the
 - With payment history on, `x402_payments.status` can now be `pending`. There is
   no migration. Check code that assumes a row is `settled` or `rejected`.
 
+### An error in a payment listener no longer costs the buyer the content
+
+An exception in a `PaymentSettled` listener, or in the payment history, gave a
+buyer who had already paid a 500. The buyer now gets the content, and Laravel
+reports a `PaymentListenerException`. See [Events](README.md#events).
+
+A test that relied on the 500 to notice a broken listener now passes. Call
+`Exceptions::fake()` first, and `Exceptions::assertNothingReported()` at the end.
+
 ### `RequirePayment` has a new dependency
 
 If you build `RequirePayment` by hand, add the new `PendingPaymentStoreContract`

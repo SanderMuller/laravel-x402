@@ -309,9 +309,10 @@ return [
     | get a durable audit trail with no glue code.
     |
     | - "queue": dispatch the listener on a named queue. Null = sync (write
-    |   happens in the request lifecycle; failures bubble up immediately).
-    |   Set to a queue name to defer the write — recommended for p99-
-    |   sensitive endpoints.
+    |   happens in the request lifecycle). Set to a queue name to defer the
+    |   write — recommended for p99-sensitive endpoints, and because a queue
+    |   can retry a failed write. A failed sync write is reported as a
+    |   PaymentListenerException, and the buyer still gets the content.
     | - "connection": separate analytics DB. Null = default connection.
     | - "table": override the table name. Match the migration.
     */

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use X402\Facilitator\SettleResult;
 use X402\Laravel\Events\PaymentPending;
 use X402\Laravel\Events\PaymentRejected;
 use X402\Laravel\Events\PaymentSettled;
+use X402\Laravel\Exceptions\PaymentListenerException;
 use X402\Laravel\Facades\X402;
 use X402\Laravel\Listeners\RecordPayment;
 use X402\Laravel\Listeners\RecordPaymentQueued;
@@ -155,6 +157,7 @@ it('keeps a settled row when an older event for the same nonce arrives later', f
 });
 
 it('keeps the row of another buyer who used the same nonce', function (PaymentSettled|PaymentPending|PaymentRejected $event): void {
+    Exceptions::fake();
     $nonce = '0x' . str_repeat('e', 64);
     event(new PaymentPending(
         result: SettleResult::pending(tracker: '0xslow', network: 'eip155:8453', transaction: '0xslow'),
@@ -164,8 +167,10 @@ it('keeps the row of another buyer who used the same nonce', function (PaymentSe
     ));
     $row = Payment::query()->sole()->getAttributes();
 
-    expect(fn () => event($event))->toThrow(RuntimeException::class, 'is already recorded for payer 0xpayer')
-        ->and(Payment::query()->sole()->getAttributes())->toBe($row);
+    event($event);
+
+    expect(Payment::query()->sole()->getAttributes())->toBe($row);
+    Exceptions::assertReported(PaymentListenerException::class);
 })->with(function (): array {
     $payment = [
         'resource' => 'https://example.test/premium',
