@@ -26,7 +26,7 @@ final class PrunePaymentsCommand extends Command
 
     protected $signature = 'x402:prune
         {--before=30days : Relative ("30days") or absolute ("2026-01-01") cut-off; rows older than this go.}
-        {--status= : Optional status filter — "settled" or "rejected". Omit to prune all statuses.}
+        {--status= : Optional status filter — "settled", "pending" or "rejected". Omit to prune all statuses.}
         {--dry-run : Report the count without deleting.}
         {--force : Skip the production confirmation prompt.}';
 
@@ -44,8 +44,8 @@ final class PrunePaymentsCommand extends Command
         }
 
         $status = $this->option('status');
-        if (is_string($status) && ! in_array($status, [Payment::STATUS_SETTLED, Payment::STATUS_REJECTED], true)) {
-            $this->error(sprintf('Invalid --status=%s. Use "settled" or "rejected".', $status));
+        if (is_string($status) && ! in_array($status, [Payment::STATUS_SETTLED, Payment::STATUS_PENDING, Payment::STATUS_REJECTED], true)) {
+            $this->error(sprintf('Invalid --status=%s. Use "settled", "pending" or "rejected".', $status));
 
             return self::INVALID;
         }

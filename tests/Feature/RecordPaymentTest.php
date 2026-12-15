@@ -7,6 +7,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use X402\Facilitator\SettleResult;
+use X402\Laravel\Events\PaymentPending;
 use X402\Laravel\Events\PaymentRejected;
 use X402\Laravel\Events\PaymentSettled;
 use X402\Laravel\Facades\X402;
@@ -26,6 +27,7 @@ beforeEach(function (): void {
     // listener now so the test gets the wiring it would in real usage.
     $events = $this->app->make(Dispatcher::class);
     $events->listen(PaymentSettled::class, [RecordPayment::class, 'handleSettled']);
+    $events->listen(PaymentPending::class, [RecordPayment::class, 'handlePending']);
     $events->listen(PaymentRejected::class, [RecordPayment::class, 'handleRejected']);
 });
 
@@ -46,14 +48,14 @@ function recordPaymentChallenge(): PaymentRequired
     );
 }
 
-function recordPaymentSignature(string $nonce): PaymentSignature
+function recordPaymentSignature(string $nonce, string $from = '0xpayer'): PaymentSignature
 {
     return new PaymentSignature(
         scheme: 'exact',
         network: 'eip155:8453',
         payload: [
             'authorization' => [
-                'from' => '0xpayer',
+                'from' => $from,
                 'nonce' => $nonce,
                 'validBefore' => 99999999999,
             ],
@@ -132,6 +134,71 @@ it('dedup on retry — same nonce updates instead of inserting twice', function 
     $settle();
 
     expect(Payment::query()->count())->toBe(1);
+});
+
+it('keeps a settled row when an older event for the same nonce arrives later', function (): void {
+    $nonce = '0x' . str_repeat('d', 64);
+    $payment = [
+        'resource' => 'https://example.test/premium',
+        'challenge' => recordPaymentChallenge(),
+        'signature' => recordPaymentSignature($nonce),
+    ];
+
+    event(new PaymentSettled(...$payment, result: new SettleResult(success: true, transaction: '0xreplaced', network: 'eip155:8453', payer: '0xpayer')));
+    event(new PaymentPending(...$payment, result: SettleResult::pending(tracker: '0xslow', network: 'eip155:8453', transaction: '0xslow')));
+    event(new PaymentRejected(...$payment, reason: 'settle-error: timeout'));
+
+    expect(Payment::query()->sole())
+        ->status->toBe('settled')
+        ->transaction->toBe('0xreplaced')
+        ->reason->toBeNull();
+});
+
+it('keeps the row of another buyer who used the same nonce', function (PaymentSettled|PaymentPending|PaymentRejected $event): void {
+    $nonce = '0x' . str_repeat('e', 64);
+    event(new PaymentPending(
+        result: SettleResult::pending(tracker: '0xslow', network: 'eip155:8453', transaction: '0xslow'),
+        resource: 'https://example.test/premium',
+        challenge: recordPaymentChallenge(),
+        signature: recordPaymentSignature($nonce),
+    ));
+    $row = Payment::query()->sole()->getAttributes();
+
+    expect(fn () => event($event))->toThrow(RuntimeException::class, 'is already recorded for payer 0xpayer')
+        ->and(Payment::query()->sole()->getAttributes())->toBe($row);
+})->with(function (): array {
+    $payment = [
+        'resource' => 'https://example.test/premium',
+        'challenge' => recordPaymentChallenge(),
+        'signature' => recordPaymentSignature('0x' . str_repeat('e', 64), from: '0xother'),
+    ];
+
+    return [
+        'settled' => [new PaymentSettled(...$payment, result: new SettleResult(success: true, transaction: '0xother', network: 'eip155:8453', payer: '0xother'))],
+        'pending' => [new PaymentPending(...$payment, result: SettleResult::pending(tracker: '0xother', network: 'eip155:8453', transaction: '0xother'))],
+        'rejected' => [new PaymentRejected(...$payment, reason: 'insufficient-funds')],
+    ];
+});
+
+it('keeps a row that settles while an older event is being written', function (): void {
+    $payment = [
+        'resource' => 'https://example.test/premium',
+        'challenge' => recordPaymentChallenge(),
+        'signature' => recordPaymentSignature('0x' . str_repeat('f', 64)),
+    ];
+    event(new PaymentRejected(...$payment, reason: 'settle-error: timeout'));
+
+    // Another queue worker writes between this worker's first read and its write.
+    $isSettled = false;
+    Payment::retrieved(function () use (&$isSettled): void {
+        if (! $isSettled) {
+            $isSettled = true;
+            Payment::query()->toBase()->update(['status' => Payment::STATUS_SETTLED]);
+        }
+    });
+    event(new PaymentPending(...$payment, result: SettleResult::pending(tracker: '0xslow', network: 'eip155:8453', transaction: '0xslow')));
+
+    expect(Payment::query()->sole()->status)->toBe('settled');
 });
 
 it('queued listener variant carries the configured queue name', function (): void {

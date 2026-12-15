@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace X402\Laravel\Listeners;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
+use X402\Laravel\Events\PaymentPending;
 use X402\Laravel\Events\PaymentRejected;
 use X402\Laravel\Events\PaymentSettled;
 
@@ -23,6 +24,11 @@ final class RecordPaymentQueued implements ShouldQueue
     public function handleSettled(PaymentSettled $event): void
     {
         $this->recordSettled($event);
+    }
+
+    public function handlePending(PaymentPending $event): void
+    {
+        $this->recordPending($event);
     }
 
     public function handleRejected(PaymentRejected $event): void

@@ -52,18 +52,17 @@ it('prunes rows older than an absolute --before date', function (): void {
     expect(Payment::query()->count())->toBe(1);
 });
 
-it('honours the --status filter', function (): void {
+it('honours the --status filter', function (string $status): void {
     pruneSeed('2026-01-01', 'settled');
+    pruneSeed('2026-01-01', 'pending');
     pruneSeed('2026-01-01', 'rejected');
     Date::setTestNow('2026-05-01');
 
-    $this->artisan('x402:prune', ['--before' => '30days', '--status' => 'rejected'])->assertSuccessful();
+    $this->artisan('x402:prune', ['--before' => '30days', '--status' => $status])->assertSuccessful();
 
-    expect(Payment::settled()->count())->toBe(1)
-        ->and(Payment::rejected()
-            ->count())
-        ->toBe(0);
-});
+    expect(Payment::query()->pluck('status')->all())
+        ->toEqualCanonicalizing(array_values(array_diff(['settled', 'pending', 'rejected'], [$status])));
+})->with(['settled', 'pending', 'rejected']);
 
 it('--dry-run reports without deleting', function (): void {
     pruneSeed('2026-01-01');
@@ -80,6 +79,6 @@ it('rejects an unparseable --before', function (): void {
 });
 
 it('rejects an invalid --status', function (): void {
-    $this->artisan('x402:prune', ['--before' => '30days', '--status' => 'pending'])
+    $this->artisan('x402:prune', ['--before' => '30days', '--status' => 'unknown'])
         ->assertExitCode(Command::INVALID);
 });

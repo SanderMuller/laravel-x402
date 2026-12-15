@@ -27,6 +27,7 @@ use X402\Laravel\Support\NetworkRegistry;
 use X402\Laravel\Support\SchemeMap;
 use X402\Protocol\PaymentRequired;
 use X402\Replay\NonceStoreContract;
+use X402\Replay\PendingPaymentStoreContract;
 use X402\Server\BotDetector;
 use X402\Server\PaymentEnforcer;
 use X402\Support\PriceParser;
@@ -72,6 +73,7 @@ final readonly class RequirePayment
         private AssetRegistry $assets,
         private NetworkRegistry $networks,
         private BotDetector $botDetector,
+        private PendingPaymentStoreContract $pendingPayments,
     ) {}
 
     /**
@@ -150,7 +152,9 @@ final readonly class RequirePayment
         // The price table and the enforcer get this same string. Do not derive
         // it twice: one page has many spellings (`/a`, `/a/`, `/index.php/a`),
         // and the enforcer serves a resource without a price for free.
-        $resource = '/' . ltrim($request->path(), '/');
+        // The full URL, because an unfinished payment is bound to it: another
+        // host or query can have another price.
+        $resource = $request->fullUrl();
 
         /** @var array<string, mixed> $routeParameters */
         $routeParameters = $request->route()?->parameters() ?? [];
@@ -185,6 +189,7 @@ final readonly class RequirePayment
             // Global EnforcementPolicy is checked above (see $globalPredicate); the
             // core shouldEnforce slot stays at its null default.
             logger: $this->logger,
+            pendingPayments: $this->pendingPayments,
             shouldSettle: static function () use (&$isServed): bool {
                 return $isServed;
             },

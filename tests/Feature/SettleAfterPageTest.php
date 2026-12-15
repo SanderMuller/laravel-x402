@@ -48,6 +48,22 @@ it('charges for a redirect that the page chose', function (Closure $page): void 
     'thrown' => [fn () => throw new HttpResponseException(redirect('https://cdn.test/signed'))],
 ]);
 
+it('accepts the same payment again after the page failed', function (): void {
+    Route::get('/report', function (): string {
+        abort_unless(config()->boolean('app.report_ready'), 503);
+
+        return 'report';
+    })->middleware('x402:0.01');
+    $payment = ['PAYMENT-SIGNATURE' => paymentHeader()];
+
+    config()->set('app.report_ready', false);
+    $this->get('/report', $payment)->assertServiceUnavailable();
+    config()->set('app.report_ready', true);
+    $this->get('/report', $payment)->assertOk()->assertSee('report');
+
+    expect(($this->facilitatorPaths)())->toBe(['verify', 'verify', 'settle']);
+});
+
 it('tells the controller who pays', function (): void {
     Route::get('/premium', fn (Request $request): string => 'for ' . $request->x402Verify()?->payer)->middleware('x402:0.01');
     Route::get('/free', fn (Request $request): string => var_export($request->x402Verify(), true));

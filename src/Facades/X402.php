@@ -95,7 +95,8 @@ final class X402 extends Facade
 
     /**
      * Register a closure that captures per-request context attached to
-     * `PaymentSettled` / `PaymentRejected` events at dispatch time.
+     * `PaymentSettled` / `PaymentPending` / `PaymentRejected` events at
+     * dispatch time.
      *
      * Runs inside `RequirePayment::handle()` before delegating to the
      * enforcer; the returned array is carried on the event payload, so

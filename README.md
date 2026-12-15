@@ -446,7 +446,7 @@ threads through.
 
 ### Payment history
 
-Opt-in (since 0.5.0). An Eloquent listener records every settled and
+Opt-in (since 0.5.0). An Eloquent listener records every settled, pending and
 rejected payment to a publishable `x402_payments` table. Off by default;
 enable in two steps:
 
@@ -470,14 +470,21 @@ use X402\Laravel\Models\Payment;
 
 Payment::settled()->where('payer', '0xalice')->latest()->take(10)->get();
 Payment::rejected()->whereBetween('created_at', [$from, $to])->count();
+Payment::pending()->where('created_at', '<', now()->subHour())->get(); // check these on chain
 ```
 
 Columns: `id` (ULID), `status`, `resource`, `payer`, `pay_to`,
 `amount` (atomic units, big-int string), `asset`, `network`,
 `transaction`, `nonce`, `reason`, `extensions` (json), `meta` (json),
 `settled_at`, plus the standard timestamps. Writes are idempotent on
-`transaction` and `nonce`: a retry through the `x402.cache` middleware
-updates the existing row instead of inserting a duplicate.
+`transaction` and `nonce`: a buyer who sends the same payment again updates
+the existing row instead of inserting a duplicate.
+
+A `pending` row has the transaction, but it is not confirmed yet (see
+[Unfinished payments](#unfinished-payments)). It becomes `settled` when the
+buyer sends the payment again and the transaction confirmed. It becomes
+`rejected` only if that transaction failed. If the buyer never comes back, the
+row stays `pending`: look up the transaction to see whether they were charged.
 
 #### Attach per-request context (`tenant_id`, `user_id`, `request_id`)
 
@@ -546,6 +553,27 @@ Schedule it from `app/Console/Kernel.php`:
 ```php
 $schedule->command('x402:prune --before=30days --status=rejected')->daily();
 ```
+
+### Unfinished payments
+
+A payment can stop halfway. The buyer can then send **the same payment** again:
+it continues where it stopped, and the content is delivered once. This works for
+one hour, or until the payment expires if the facilitator was not asked to
+settle it yet (`X402_MAX_TIMEOUT`, 60 seconds by default).
+
+| What happened | Your route answers | The same payment sent again |
+|---|---|---|
+| The transaction is sent but not confirmed yet | 202, with the transaction in the body and in `PAYMENT-RESPONSE` | 200 once it confirmed, 202 while it has not, 402 if it failed |
+| The facilitator gave an error | The exception reaches your error handler, so a 500 by default | Verified or settled again. 400 when that fails and the buyer may already have paid |
+| Your page failed | Its own answer. The buyer is not charged | Verified again, and charged if the page succeeds |
+
+After such a 400, check the buyer's transactions on chain before you refund: the
+[payment history](#payment-history) can say `rejected`. The `php-x402` docs list
+[when a buyer can be charged without the content](https://github.com/SanderMuller/php-x402/blob/main/docs/unfinished-payments.md#charged-without-the-content).
+
+Your controller can run a second time for the same payment. There is nothing to
+set up, but all workers must share the `replay.cache_store` cache. Use a driver
+with locks, such as `redis` or `database`.
 
 ### Idempotent paid responses (replay-on-retry)
 
@@ -620,7 +648,8 @@ record receipts, alert on failures, or hand work off to a queue.
 | Event | Fires when | Payload |
 |---|---|---|
 | `X402\Laravel\Events\PaymentSettled` | Facilitator settles an inbound payment | `SettleResult $result`, `string $resource`, `?PaymentRequired $challenge`, `?PaymentSignature $signature`, `array $context` |
-| `X402\Laravel\Events\PaymentRejected` | Facilitator rejects verify, or settle fails | `string $reason`, `string $resource`, `?PaymentRequired $challenge`, `?PaymentSignature $signature`, `array $context` |
+| `X402\Laravel\Events\PaymentPending` | The transaction is sent but not confirmed yet. Fires on every attempt that is still pending | Same as `PaymentSettled` |
+| `X402\Laravel\Events\PaymentRejected` | Facilitator rejects verify, or settle fails | `string $reason`, `string $resource`, `?PaymentRequired $challenge`, `?PaymentSignature $signature`, `array $context`, `?SettleResult $result` |
 | `X402\Laravel\Events\OutboundPaymentSent` | `Http::withX402()` countersigns a 402 challenge and retries | `string $url`, `string $amount`, `string $asset`, `string $network`, `string $payTo`, `mixed $context` |
 
 ```php
@@ -634,6 +663,11 @@ Event::listen(PaymentSettled::class, function (PaymentSettled $e): void {
     ]);
 });
 ```
+
+A `PaymentRejected` after a `PaymentPending` for the same payment does not
+always mean that it failed: the facilitator can give an error while the
+transaction still confirms. It failed only if
+`$event->result?->concludes($pending->result)` is `true`.
 
 ## Testing
 
@@ -680,7 +714,7 @@ exercise tenant routing, bind your own resolver explicitly with one
 | `php artisan x402:verify-config` | Validate config, resolve the wallet, report missing values. Pass `--ping` to additionally probe the configured facilitator URL with the configured auth headers. |
 | `php artisan x402:list-routes` | Tabulate every route guarded by `RequirePayment` / `RequirePaymentFromBots` with its amount, network, asset, and per-route overrides. |
 | `php artisan x402:test-payment {url}` | Send a test request through `Http::withX402()` and report the settlement. Flags: `--simulate-bot=GPTBot/1.0` to test the bots middleware, `--ping` for an unsigned request that just reports the 402 challenge, `--json` for machine-readable output. |
-| `php artisan x402:prune` | Delete `x402_payments` rows older than the window. Flags: `--before=30days` (relative) or `--before=2026-01-01` (absolute), `--status=settled\|rejected`, `--dry-run` to preview. |
+| `php artisan x402:prune` | Delete `x402_payments` rows older than the window. Flags: `--before=30days` (relative) or `--before=2026-01-01` (absolute), `--status=settled\|pending\|rejected`, `--dry-run` to preview. |
 
 ## Configuration
 
@@ -700,7 +734,7 @@ The most-set keys (see `config/x402.php` for the full reference):
 | `wallet.kms.provider` | `X402_WALLET_KMS_PROVIDER` | — (`aws`; required when `driver=kms`) |
 | `wallet.kms.aws.region` | `X402_WALLET_AWS_REGION` | — |
 | `wallet.kms.aws.key_id` | `X402_WALLET_AWS_KEY_ID` | — |
-| `replay.cache_store` | `X402_REPLAY_CACHE` | default cache store |
+| `replay.cache_store` | `X402_REPLAY_CACHE` | default cache store (used and unfinished payments) |
 | `response_cache.cache_store` | `X402_RESPONSE_CACHE_STORE` | default cache store (used by the `x402.cache` middleware) |
 | `response_cache.ttl` | `X402_RESPONSE_CACHE_TTL` | `3600` (seconds) |
 | `response_cache.prefix` | _(string)_ | `x402:idem:v2:` (bumped from `v1` in 0.5.0 — adopters with custom prefixes should bump too; see [UPGRADING.md](UPGRADING.md)) |

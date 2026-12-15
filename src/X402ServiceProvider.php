@@ -33,6 +33,7 @@ use X402\Facilitator\CoinbaseFacilitator;
 use X402\Facilitator\FacilitatorClient;
 use X402\Facilitator\VerifyResult;
 use X402\Laravel\Cache\LaravelNonceStore;
+use X402\Laravel\Cache\LaravelPendingPaymentStore;
 use X402\Laravel\Cache\LaravelPsr16Bridge;
 use X402\Laravel\Client\ConfiguredWalletResolver;
 use X402\Laravel\Client\GuzzlePsrClient;
@@ -44,6 +45,7 @@ use X402\Laravel\Console\PrunePaymentsCommand;
 use X402\Laravel\Console\TestPaymentCommand;
 use X402\Laravel\Console\VerifyConfigCommand;
 use X402\Laravel\Detection\BotPatternConfig;
+use X402\Laravel\Events\PaymentPending;
 use X402\Laravel\Events\PaymentRejected;
 use X402\Laravel\Events\PaymentSettled;
 use X402\Laravel\Facilitator\ConfiguredFacilitatorResolver;
@@ -61,6 +63,7 @@ use X402\Laravel\Support\NetworkRegistry;
 use X402\Laravel\Support\PaymentContextRegistry;
 use X402\Laravel\Support\SchemeMap;
 use X402\Replay\NonceStoreContract;
+use X402\Replay\PendingPaymentStoreContract;
 use X402\Schemes\Evm\ExactScheme;
 use X402\Server\BotDetector;
 use X402\Server\PaymentResponseCache;
@@ -134,6 +137,10 @@ final class X402ServiceProvider extends ServiceProvider
                 ConfigReader::string($config, 'x402.replay.prefix', 'x402:nonce:'),
             );
         });
+
+        $this->app->bind(PendingPaymentStoreContract::class, fn (Application $app): PendingPaymentStoreContract => new LaravelPendingPaymentStore(
+            $this->resolveCacheStore($app, ConfigReader::stringOrNull($app->make(Repository::class), 'x402.replay.cache_store')),
+        ));
     }
 
     private function registerResponseCache(): void
@@ -377,6 +384,7 @@ final class X402ServiceProvider extends ServiceProvider
 
         $events = $this->app->make(Dispatcher::class);
         $events->listen(PaymentSettled::class, [$listenerClass, 'handleSettled']);
+        $events->listen(PaymentPending::class, [$listenerClass, 'handlePending']);
         $events->listen(PaymentRejected::class, [$listenerClass, 'handleRejected']);
     }
 

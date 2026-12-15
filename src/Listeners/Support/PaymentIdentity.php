@@ -14,8 +14,9 @@ use X402\Protocol\PaymentSignature;
  * `transaction` (when non-empty) takes precedence over `nonce` because
  * the on-chain hash is the strongest collision-free key. `nonce` is the
  * fallback for events that haven't reached settlement (rejected or
- * pending). `from` is included for downstream payer attribution but is
- * never part of the idempotency key on its own.
+ * pending). A row that already has the nonce wins over both: see
+ * `RecordsPayments::upsert()`. `from` is included for downstream payer
+ * attribution but is never part of the idempotency key on its own.
  *
  * Used by `RecordsPayments` and the inbound async-settlement webhook
  * listener (when that ships). Prefer the `fromSignature()` factory over

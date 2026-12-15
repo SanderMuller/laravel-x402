@@ -14,8 +14,8 @@ use X402\Laravel\Facades\X402;
  *
  * The closure runs inside `RequirePayment::handle()` before delegating
  * to the enforcer; the resulting array is attached to the request and
- * surfaced on `PaymentSettled` / `PaymentRejected` events at dispatch
- * time, so queued listeners receive the captured context in payload
+ * surfaced on `PaymentSettled` / `PaymentPending` / `PaymentRejected` events
+ * at dispatch time, so queued listeners receive the captured context in payload
  * memory without needing a live Request.
  *
  * The {@see Closure} field is mutable on purpose — host service

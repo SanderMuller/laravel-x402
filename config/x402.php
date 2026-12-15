@@ -163,6 +163,11 @@ return [
     |--------------------------------------------------------------------------
     | Replay store
     |--------------------------------------------------------------------------
+    |
+    | Remembers which payments were used, and which are unfinished: pending,
+    | stopped by a facilitator error, or for a page that failed. A buyer can
+    | send an unfinished payment again. All workers must share this cache
+    | store.
     */
 
     'replay' => [
@@ -268,7 +273,8 @@ return [
     | the migration: `php artisan vendor:publish --tag=x402-migrations`.
     |
     | When enabled, the package's RecordPayment listener writes a row to
-    | `x402_payments` for every PaymentSettled / PaymentRejected event.
+    | `x402_payments` for every PaymentSettled / PaymentPending /
+    | PaymentRejected event.
     | Rows survive the request boundary and queue serialisation so hosts
     | get a durable audit trail with no glue code.
     |

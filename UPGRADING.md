@@ -92,6 +92,24 @@ facilitator client cannot settle.
 - Offers that name the network by slug, or that leave out `extra.name`, now get
   a valid signature.
 
+### Buyers can finish a payment
+
+- A pending settlement now gets a 202 with the transaction. It got a 402, which
+  told the buyer to pay again.
+- After a 202, a facilitator error or a page that failed, the buyer can send the
+  same payment again. That got a 400. See
+  [Unfinished payments](README.md#unfinished-payments) for how long.
+- A pending settlement dispatches the new `PaymentPending` event instead of
+  `PaymentRejected`. If you alert on `PaymentRejected`, read the note under
+  [Events](README.md#events).
+- With payment history on, `x402_payments.status` can now be `pending`. There is
+  no migration. Check code that assumes a row is `settled` or `rejected`.
+
+### `RequirePayment` has a new dependency
+
+If you build `RequirePayment` by hand, add the new `PendingPaymentStoreContract`
+argument, or use `app(RequirePayment::class)`.
+
 ### The deprecated `BotDetector` and `FakeFacilitator` are gone
 
 Both were deprecated in 0.5.0. Use the `php-x402` classes, which have the same

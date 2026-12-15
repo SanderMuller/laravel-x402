@@ -14,6 +14,7 @@ use X402\Facilitator\FacilitatorClient;
 use X402\Facilitator\SettleResult;
 use X402\Facilitator\SupportedKinds;
 use X402\Facilitator\VerifyResult;
+use X402\Laravel\Events\PaymentPending;
 use X402\Laravel\Events\PaymentRejected;
 use X402\Laravel\Events\PaymentSettled;
 use X402\Laravel\Support\PaymentContextRegistry;
@@ -22,7 +23,7 @@ use X402\Protocol\PaymentSignature;
 
 /**
  * Wraps any FacilitatorClient and dispatches Laravel events on verify
- * rejection, settle success, and settle failure.
+ * rejection, settle success, pending settlement, and settle failure.
  *
  * Each event carries the original `PaymentRequired` challenge, the
  * client's `PaymentSignature`, and a host-supplied `$context` array
@@ -101,6 +102,14 @@ final readonly class DispatchingFacilitator implements FacilitatorClient
                 signature: $signature,
                 context: $captured,
             ));
+        } elseif ($result->isPending()) {
+            $this->events->dispatch(new PaymentPending(
+                result: $result,
+                resource: $resource,
+                challenge: $challenge,
+                signature: $signature,
+                context: $captured,
+            ));
         } else {
             $this->events->dispatch(new PaymentRejected(
                 reason: $result->errorReason ?? 'Settlement failed.',
@@ -108,6 +117,7 @@ final readonly class DispatchingFacilitator implements FacilitatorClient
                 challenge: $challenge,
                 signature: $signature,
                 context: $captured,
+                result: $result,
             ));
         }
 

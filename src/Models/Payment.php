@@ -16,14 +16,14 @@ use Illuminate\Database\Eloquent\Model;
  * Filament / Nova column hints:
  *
  * @property string             $id
- * @property string             $status        `settled` | `rejected`
+ * @property string             $status        `settled` | `pending` | `rejected`
  * @property string             $resource      Full URL the buyer hit (or formatted via `X402::resourceFormatter()`).
  * @property string|null        $payer         EVM address of the buyer.
  * @property string             $pay_to        EVM address of the recipient.
  * @property string             $amount        Atomic-units big-integer string (preserves precision).
  * @property string             $asset         Asset contract address.
  * @property string             $network       CAIP-2 network identifier.
- * @property string|null        $transaction   On-chain tx hash (settled rows only).
+ * @property string|null        $transaction   On-chain tx hash (settled and pending rows only).
  * @property string|null        $nonce         EIP-3009 nonce (idempotency key).
  * @property string|null        $reason        Set on `rejected` rows.
  * @property array<string,mixed>|null $extensions
@@ -37,6 +37,8 @@ final class Payment extends Model
     use HasUlids;
 
     public const string STATUS_SETTLED = 'settled';
+
+    public const string STATUS_PENDING = 'pending';
 
     public const string STATUS_REJECTED = 'rejected';
 
@@ -74,6 +76,14 @@ final class Payment extends Model
     public static function settled(): Builder
     {
         return self::query()->where('status', self::STATUS_SETTLED);
+    }
+
+    /**
+     * @return Builder<self>
+     */
+    public static function pending(): Builder
+    {
+        return self::query()->where('status', self::STATUS_PENDING);
     }
 
     /**
