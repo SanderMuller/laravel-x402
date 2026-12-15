@@ -18,8 +18,8 @@ use X402\Facilitator\FacilitatorClient;
  * a tenant id, or null when the resolver self-resolves context.
  *
  * Custom resolvers MUST wrap each returned `FacilitatorClient` in
- * {@see DispatchingFacilitator} or `PaymentSettled` / `PaymentRejected`
- * events stop firing for that tenant. Use
+ * {@see DispatchingFacilitator} or `PaymentSettled` / `PaymentPending` /
+ * `PaymentRejected` events stop firing for that tenant. Use
  * {@see DispatchingFacilitatorFactory::wrap()}.
  */
 interface FacilitatorResolver

@@ -77,7 +77,8 @@ final class AssetRegistry
      *
      * An entry has one address, but USDC is a different contract on every
      * network. When the configured address is USDC of another network, this
-     * returns USDC of the given one. Any other entry comes back as configured.
+     * returns USDC of the given one. Any other entry comes back as configured,
+     * and so does USDC on a network that php-x402 does not know.
      */
     public function forNetwork(string $symbol, string $network): AssetEntry
     {

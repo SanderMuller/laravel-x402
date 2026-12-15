@@ -9,12 +9,11 @@ use X402\Protocol\PaymentSignature;
 
 /**
  * Extracts the (transaction, nonce, from) tuple from a payment event so
- * the listener can pick an idempotency key for `updateOrCreate`.
+ * the listener can pick an idempotency key for `firstOrCreate`.
  *
  * `transaction` (when non-empty) takes precedence over `nonce` because
  * the on-chain hash is the strongest collision-free key. `nonce` is the
- * fallback for events that haven't reached settlement (rejected or
- * pending). A row that already has the nonce wins over both: see
+ * fallback for events without a transaction. A row that already has the nonce wins over both: see
  * `RecordsPayments::upsert()`. `from` is included for downstream payer
  * attribution but is never part of the idempotency key on its own.
  *
@@ -51,7 +50,7 @@ final readonly class PaymentIdentity
     }
 
     /**
-     * Idempotency-key column → value pair for `updateOrCreate`. Returns
+     * Idempotency-key column → value pair for `firstOrCreate`. Returns
      * `null` when neither transaction nor nonce is available — caller
      * should fall back to plain `create()`.
      *

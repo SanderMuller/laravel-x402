@@ -7,17 +7,16 @@ namespace X402\Laravel\Support;
 use Closure;
 use Illuminate\Http\Request;
 use X402\Laravel\Facades\X402;
-use X402\Server\PaymentEnforcer;
+use X402\Laravel\Http\Middleware\RequirePayment;
 
 /**
  * Adapter-level holder for an optional `(Request): bool` predicate that
  * decides whether the x402 middleware enforces payment for a given
  * request. `null` (default) = always enforce.
  *
- * The predicate is wrapped and passed through to the core
- * {@see PaymentEnforcer}'s `shouldEnforce` hook, so a `false`
- * return short-circuits the entire pipeline (no challenge, no nonce
- * claim, no facilitator round-trip).
+ * {@see RequirePayment} checks it before it builds the enforcer, so a `false`
+ * return short-circuits the entire pipeline (no challenge, no nonce claim, no
+ * facilitator round-trip).
  *
  * Common uses:
  *   - Time-window grace cache ("paid in last hour, skip enforcement")

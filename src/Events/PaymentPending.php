@@ -13,7 +13,8 @@ use X402\Protocol\PaymentSignature;
  * yet. The buyer got a 202 and no content, and may still be charged.
  *
  * Fires again when the buyer sends the payment again and it is still pending.
- * {@see PaymentSettled} fires when it confirms.
+ * {@see PaymentSettled} fires when the buyer sends it again after it confirmed.
+ * If the buyer never comes back, no other event follows.
  */
 final readonly class PaymentPending
 {

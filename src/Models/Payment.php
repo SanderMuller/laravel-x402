@@ -17,12 +17,12 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property string             $id
  * @property string             $status        `settled` | `pending` | `rejected`
- * @property string             $resource      Full URL the buyer hit (or formatted via `X402::resourceFormatter()`).
+ * @property string             $resource      Full URL the buyer hit (or formatted via `X402::resourceFormatter()`), cut to 2048 characters.
  * @property string|null        $payer         EVM address of the buyer.
  * @property string             $pay_to        EVM address of the recipient.
  * @property string             $amount        Atomic-units big-integer string (preserves precision).
  * @property string             $asset         Asset contract address.
- * @property string             $network       CAIP-2 network identifier.
+ * @property string             $network       CAIP-2 network identifier, or a name such as `base` on protocol v1.
  * @property string|null        $transaction   On-chain tx hash (settled and pending rows only).
  * @property string|null        $nonce         EIP-3009 nonce (idempotency key).
  * @property string|null        $reason        Set on `rejected` rows.

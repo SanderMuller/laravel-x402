@@ -105,8 +105,9 @@ return [
     | for each asset.
     |
     | An entry has one address for all networks, except USDC: a route on
-    | another network charges the USDC contract of that network. Give any
-    | other token one entry per network.
+    | another network charges the USDC contract of that network, if php-x402
+    | knows it. Give any other token, and USDC on any other network, one
+    | entry per network.
     */
 
     'assets' => [
@@ -174,8 +175,8 @@ return [
     | payment: they do not cap the total.
     |
     | - "max_usd": the most to pay in USDC, in dollars. null = no maximum.
-    | - "networks": names or CAIP-2 identifiers, such as ['base']. null =
-    |   every EVM network.
+    | - "networks": CAIP-2 identifiers, or names that php-x402 knows, such as
+    |   ['base']. null = every EVM network.
     | - "tokens": tokens to pay with besides USDC, each with its maximum in
     |   the token's smallest unit: ['base' => ['0xToken' => '5000000']].
     | - "any_token": also pay with tokens that are not listed. They have no
@@ -235,12 +236,12 @@ return [
         'prefix' => 'x402:idem:v2:',
 
         /*
-        | Optional: extend the response-header allow-list applied to the
-        | cached snapshot. `null` defers to upstream php-x402's default
+        | Optional: the response headers to keep in the cached snapshot. An
+        | array replaces the default list. `null` is php-x402's default
         | (Content-Type, Content-Language, Content-Length,
         | Content-Disposition, Cache-Control, ETag, Last-Modified,
-        | Location, X-PAYMENT-RESPONSE, PAYMENT-RESPONSE). Set an array
-        | here to add app-specific headers (e.g. CORS exposure headers).
+        | Location, X-PAYMENT-RESPONSE, PAYMENT-RESPONSE). To add a header,
+        | list the defaults that you need too.
         |
         | The hard-block list (Set-Cookie, Authorization,
         | Proxy-Authorization, Www-Authenticate, Cookie) is enforced
@@ -303,9 +304,9 @@ return [
     | Off by default — opt in by setting `X402_HISTORY=true` AND publishing
     | the migration: `php artisan vendor:publish --tag=x402-migrations`.
     |
-    | When enabled, the package's RecordPayment listener writes a row to
-    | `x402_payments` for every PaymentSettled / PaymentPending /
-    | PaymentRejected event.
+    | When enabled, the package's RecordPayment listener keeps one row per
+    | payment in `x402_payments`. PaymentSettled, PaymentPending and
+    | PaymentRejected events create or update it.
     | Rows survive the request boundary and queue serialisation so hosts
     | get a durable audit trail with no glue code.
     |

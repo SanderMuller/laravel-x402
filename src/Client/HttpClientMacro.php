@@ -27,8 +27,8 @@ use X402\Protocol\Version;
  * Implementation: a Guzzle handler-stack middleware that catches 402, lets
  * php-x402's ChallengeSigner pay an offer within the spending limits, and
  * retries with the payment header. Plugs into Guzzle's promise pipeline
- * directly so it composes with retry, logging, and macro chains the host
- * already uses.
+ * directly so it composes with the logging and macro chains the host already
+ * uses. With `->retry()`, every attempt can sign a new payment.
  */
 final class HttpClientMacro
 {
@@ -60,7 +60,8 @@ final class HttpClientMacro
      * Build the Guzzle handler-stack middleware closure.
      *
      * The returned middleware throws {@see NoPayableOfferException} when the
-     * server has no offer within the limits. Nothing is signed or sent then.
+     * server has no offer within the limits, and its parent `X402Exception`
+     * when the 402 is not a valid challenge. Nothing is signed or sent then.
      *
      * @param  Version  $version  Used when the 402 has no PAYMENT-REQUIRED header. With that header, the server speaks v2.
      */
@@ -82,7 +83,7 @@ final class HttpClientMacro
 
                 // Guzzle sends every redirect through here, so a server could
                 // ask for a payment per redirect. Laravel makes a new
-                // `on_stats` closure per call, and the redirects share it.
+                // `on_stats` closure per attempt, and its redirects share it.
                 $call = $options['on_stats'] ?? null;
 
                 if (is_object($call)) {

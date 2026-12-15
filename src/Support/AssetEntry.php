@@ -6,8 +6,9 @@ namespace X402\Laravel\Support;
 
 /**
  * Parsed view of one entry under `x402.assets` (or the `x402.asset`
- * default block). Constructed by {@see AssetRegistry} at boot —
- * downstream code receives well-typed fields instead of `array<string, mixed>`.
+ * default block), or the known USDC contract of a network. Constructed by
+ * {@see AssetRegistry}, so downstream code receives well-typed fields instead
+ * of `array<string, mixed>`.
  *
  * @internal
  */
