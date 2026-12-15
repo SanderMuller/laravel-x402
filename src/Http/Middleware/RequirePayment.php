@@ -201,7 +201,7 @@ final readonly class RequirePayment
 
         $psrResponse = $enforcer->process($psrRequest, $handler);
 
-        return $this->psrToSymfony->createResponse($psrResponse);
+        return $handler->toSymfony($psrResponse, $this->psrToSymfony);
     }
 
     /**

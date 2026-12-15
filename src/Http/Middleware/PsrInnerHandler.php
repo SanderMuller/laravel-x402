@@ -8,9 +8,13 @@ use Closure;
 use Illuminate\Http\Request;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Bridges a PSR-15 inner handler back to a Laravel `Closure $next`. Used by
@@ -26,12 +30,15 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @internal
  */
-final readonly class PsrInnerHandler implements RequestHandlerInterface
+final class PsrInnerHandler implements RequestHandlerInterface
 {
+    /** The body of a page that answered with a file or a stream. */
+    private ?StreamInterface $streamedBody = null;
+
     public function __construct(
-        private Closure $next,
-        private Request $original,
-        private PsrHttpFactory $symfonyToPsr,
+        private readonly Closure $next,
+        private readonly Request $original,
+        private readonly PsrHttpFactory $symfonyToPsr,
     ) {}
 
     public function handle(ServerRequestInterface $request): ResponseInterface
@@ -45,6 +52,23 @@ final readonly class PsrInnerHandler implements RequestHandlerInterface
         /** @var Response $symfonyResponse */
         $symfonyResponse = ($this->next)($this->original);
 
-        return $this->symfonyToPsr->createResponse($symfonyResponse);
+        $response = $this->symfonyToPsr->createResponse($symfonyResponse);
+
+        if ($symfonyResponse instanceof BinaryFileResponse || $symfonyResponse instanceof StreamedResponse) {
+            $this->streamedBody = $response->getBody();
+        }
+
+        return $response;
+    }
+
+    /**
+     * Convert the answer of the upstream component back for Laravel.
+     *
+     * A file or a stream stays a stream. The buyer is charged at this point,
+     * and a body that does not fit in memory would cost them the content.
+     */
+    public function toSymfony(ResponseInterface $response, HttpFoundationFactory $psrToSymfony): Response
+    {
+        return $psrToSymfony->createResponse($response, streamed: $response->getBody() === $this->streamedBody);
     }
 }

@@ -50,6 +50,6 @@ final readonly class CachePaymentResponse
 
         $psrResponse = $this->cache->process($psrRequest, $handler);
 
-        return $this->psrToSymfony->createResponse($psrResponse);
+        return $handler->toSymfony($psrResponse, $this->psrToSymfony);
     }
 }
