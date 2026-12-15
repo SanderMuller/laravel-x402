@@ -5,12 +5,28 @@ includes:
     - vendor/spaze/phpstan-disallowed-calls/disallowed-execution-calls.neon
     - vendor/spaze/phpstan-disallowed-calls/disallowed-insecure-calls.neon
 
+rules:
+    # Hand-picked symplify/phpstan-rules rules (its rule sets are off, see
+    # parameters.symplify). The list is hihaho/phpstan.neon's.
+    - Symplify\PHPStanRules\Rules\StringFileAbsolutePathExistsRule
+    - Symplify\PHPStanRules\Rules\Complexity\NoArrayMapWithArrayCallableRule
+    - Symplify\PHPStanRules\Rules\Complexity\ForbiddenArrayMethodCallRule
+    - Symplify\PHPStanRules\Rules\ForbiddenMultipleClassLikeInOneFileRule
+    - Symplify\PHPStanRules\Rules\NoDynamicNameRule
+    - Symplify\PHPStanRules\Rules\NoGlobalConstRule
+    - Symplify\PHPStanRules\Rules\PreventParentMethodVisibilityOverrideRule
+    - Symplify\PHPStanRules\Rules\Enum\RequireUniqueEnumConstantRule
+    - Symplify\PHPStanRules\Rules\UppercaseConstantRule
+    - Symplify\PHPStanRules\Rules\PHPUnit\PublicStaticDataProviderRule
+    - Symplify\PHPStanRules\Rules\Explicit\NoMissingVariableDimFetchRule
+
 parameters:
     tmpDir: .cache/phpstan
 
     paths:
         - src
         - tests
+        - workbench
 
     level: max
 
@@ -18,17 +34,14 @@ parameters:
         return: 100
         param: 100
         property: 100
-        constant: 0
-        declare: 100
+        constant: 100
 
     type_perfect:
         null_over_false: true
-        no_mixed: false
-        narrow_param: false
         narrow_return: true
+        narrow_param: true
 
-    # symplify/phpstan-rules 14.17 loads every rule set and turns it on by
-    # default. Before that none of them ran here, so keep them off.
+    # symplify/phpstan-rules turns these rule sets on by default.
     symplify:
         naming: false
         complexity: false
@@ -48,6 +61,13 @@ parameters:
     strictRules:
         allRules: true
 
+    # Off at every level, and phpstan-strict-rules does not set them.
+    checkTooWideReturnTypesInProtectedAndPublicMethods: true
+    checkTooWideParameterOutInProtectedAndPublicMethods: true
+    checkTooWideThrowTypesInProtectedAndPublicMethods: true
+    reportAlwaysTrueInLastCondition: true
+    reportAnyTypeWideningInVarTag: true
+
     editorUrl: 'phpstorm://open?file=%%file%%&line=%%line%%'
 
     treatPhpDocTypesAsCertain: false
@@ -66,28 +86,14 @@ parameters:
             path: src/Models/
             reportUnmatched: false
 
-        # The service-provider intentionally references the
-        # `X402\Laravel\Detection\BotDetector` deprecated class to wire
-        # its alias-shim binding. The wrapper class file (src/Detection/
-        # BotDetector.php) is the deprecation shim itself and similarly
-        # references upstream classes by design. Both BC affordances drop
-        # in 0.6.0 along with the deprecated class.
+        # Larastan resolves `make(Repository::class)` to the concrete config
+        # repository, and narrow_param then wants that class as the parameter
+        # type. A host can bind another implementation, so keep the contract.
         -
-            identifier: classConstant.deprecatedClass
-            path: src/X402ServiceProvider.php
-            reportUnmatched: false
-        -
-            identifier: method.deprecatedClass
-            path: src/X402ServiceProvider.php
-            reportUnmatched: false
-        -
-            identifier: new.deprecatedClass
-            path: src/X402ServiceProvider.php
-            reportUnmatched: false
-        -
-            identifier: return.deprecatedClass
-            path: src/X402ServiceProvider.php
-            reportUnmatched: false
+            identifier: typePerfect.narrowPrivateClassMethodParamType
+            paths:
+                - src/Console/VerifyConfigCommand.php
+                - src/X402ServiceProvider.php
 
         -
             identifier: method.notFound
@@ -128,6 +134,12 @@ parameters:
             reportUnmatched: false
         -
             identifier: return.internalClass
+            path: tests/
+            reportUnmatched: false
+        # NoDynamicNameRule (registered above) fires on the dynamic dispatch test
+        # helpers use. hihaho/phpstan.neon scopes the same identifier out of tests/.
+        -
+            identifier: symplify.noDynamicName
             path: tests/
             reportUnmatched: false
         # pest-plugin-arch's ArchExpectation interface is marked @internal but

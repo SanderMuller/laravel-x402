@@ -158,7 +158,7 @@ return [
     */
 
     'replay' => [
-        'cache_store' => env('X402_REPLAY_CACHE', null), // null = default cache store
+        'cache_store' => env('X402_REPLAY_CACHE'), // null = default cache store
         'prefix' => 'x402:nonce:',
     ],
 
@@ -182,7 +182,7 @@ return [
     */
 
     'response_cache' => [
-        'cache_store' => env('X402_RESPONSE_CACHE_STORE', null), // null = default cache store
+        'cache_store' => env('X402_RESPONSE_CACHE_STORE'), // null = default cache store
         'ttl' => (int) env('X402_RESPONSE_CACHE_TTL', 3600),
         // Bumped to v2 in laravel-x402 0.5.0 — php-x402 0.4.0 changed the
         // IdempotencyKeyBuilder shape (json_encode + [method, resource]

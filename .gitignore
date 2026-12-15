@@ -46,6 +46,7 @@ phpstan.neon
 .claude/skills/
 .config/boost/
 .github/prompts/
+/.config/boost.local.json
 # <<< boost (managed) <<<
 .claude/scheduled_tasks.lock
 /autoresearch

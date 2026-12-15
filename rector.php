@@ -1,64 +1,14 @@
 <?php declare(strict_types=1);
 
-use Pest\Rector\Set\PestSetList;
-use Rector\Caching\ValueObject\Storage\FileCacheStorage;
 use Rector\Carbon\Rector\FuncCall\DateFuncCallToCarbonRector;
-use Rector\CodeQuality\Rector\ClassMethod\InlineArrayReturnAssignRector;
-use Rector\Config\RectorConfig;
-use Rector\DeadCode\Rector\ClassMethod\RemoveUselessParamTagRector;
-use Rector\DeadCode\Rector\ClassMethod\RemoveUselessReturnTagRector;
-use Rector\Php81\Rector\FuncCall\NullToStrictStringFuncCallArgRector;
-use Rector\Privatization\Rector\ClassMethod\PrivatizeFinalClassMethodRector;
-use Rector\TypeDeclaration\Rector\ArrowFunction\AddArrowFunctionReturnTypeRector;
-use RectorLaravel\Set\LaravelSetList;
+use SanderMuller\RectorPreset\Preset;
 
-return RectorConfig::configure()
-    ->withCache(
-        cacheDirectory: './.cache/rector',
-        cacheClass: FileCacheStorage::class,
-        containerCacheDirectory: './.cache/rectorContainer',
-    )
-    ->withPaths([
-        __DIR__ . '/src',
-        __DIR__ . '/tests',
-        __DIR__ . '/workbench',
-    ])
-    ->withPreparedSets(
-        deadCode: true,
-        codeQuality: true,
-        codingStyle: true,
-        typeDeclarations: true,
-        typeDeclarationDocblocks: true,
-        privatization: true,
-        instanceOf: true,
-        earlyReturn: true,
-        carbon: true,
-        rectorPreset: true,
-        phpunitCodeQuality: true,
-    )
-    ->withAttributesSets()
-    ->withImportNames()
-    ->withFluentCallNewLine()
-    ->withParallel(300, 15, 15)
-    ->withMemoryLimit('3G')
+// sandermuller/rector-preset configures paths, cache, sets and skips. Add only your
+// own rules and skips. withPaths() and withCache() replace the preset's values;
+// turn a prepared set off with a preset parameter. See
+// vendor/sandermuller/rector-preset/README.md.
+return Preset::package()
     ->withPhpSets(php84: true)
-    ->withSets(array_merge(
-        [
-            LaravelSetList::LARAVEL_CODE_QUALITY,
-            LaravelSetList::LARAVEL_ARRAYACCESS_TO_METHOD_CALL,
-            LaravelSetList::LARAVEL_CONTAINER_STRING_TO_FULLY_QUALIFIED_NAME,
-            LaravelSetList::LARAVEL_FACADE_ALIASES_TO_FULL_NAMES,
-        ],
-        class_exists(PestSetList::class) ? [
-            PestSetList::CODING_STYLE,
-        ] : [],
-    ))
     ->withSkip([
         DateFuncCallToCarbonRector::class,
-        NullToStrictStringFuncCallArgRector::class,
-        AddArrowFunctionReturnTypeRector::class,
-        InlineArrayReturnAssignRector::class,
-        PrivatizeFinalClassMethodRector::class,
-        RemoveUselessParamTagRector::class,
-        RemoveUselessReturnTagRector::class,
     ]);

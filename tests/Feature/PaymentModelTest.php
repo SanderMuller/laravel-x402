@@ -22,7 +22,6 @@ afterEach(function (): void {
  */
 function makePayment(array $overrides = []): Payment
 {
-    /** @var array<string, mixed> $attributes */
     $attributes = array_merge([
         'status' => Payment::STATUS_SETTLED,
         'resource' => 'https://example.test/premium',

@@ -5,26 +5,6 @@
 *.md diff=markdown
 *.php diff=php
 
-# Ignore all test and documentation with "export-ignore".
-.cache export-ignore
-.config/ export-ignore
-.editorconfig export-ignore
-.gitattributes export-ignore
-.gitignore export-ignore
-.idea export-ignore
-.lpv export-ignore
-.mcp.json export-ignore
-CHANGELOG.md export-ignore
-composer.lock export-ignore
-phpstan-baseline.neon export-ignore
-phpstan.neon.dist export-ignore
-phpunit.xml export-ignore
-pint.json export-ignore
-rector.php export-ignore
-testbench.yaml export-ignore
-tests/ export-ignore
-workbench/ export-ignore
-
 # >>> package-boost (managed) >>>
 .agents/                export-ignore
 .ai/                    export-ignore
@@ -38,4 +18,22 @@ workbench/ export-ignore
 AGENTS.md               export-ignore
 CLAUDE.md               export-ignore
 GEMINI.md               export-ignore
+.cache/                 export-ignore
+.config/                export-ignore
+.editorconfig           export-ignore
+.gitattributes          export-ignore
+.gitignore              export-ignore
+.idea/                  export-ignore
+.lpv                    export-ignore
+.mcp.json               export-ignore
+CHANGELOG.md            export-ignore
+composer.lock           export-ignore
+phpstan-baseline.neon   export-ignore
+phpstan.neon.dist       export-ignore
+phpunit.xml             export-ignore
+pint.json               export-ignore
+rector.php              export-ignore
+testbench.yaml          export-ignore
+tests/                  export-ignore
+workbench/              export-ignore
 # <<< package-boost (managed) <<<
