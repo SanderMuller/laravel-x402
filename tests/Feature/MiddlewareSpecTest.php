@@ -116,9 +116,7 @@ it('uses the per-route payTo override when challenging', function (): void {
 
     expect($response->getStatusCode())->toBe(402);
 
-    $body = json_decode((string) $response->getContent(), true);
-    expect($body)->toBeArray();
-    /** @var array{accepts: list<array{payTo: string}>} $body */
+    $body = challengeOf($response);
     expect($body['accepts'][0]['payTo'])->toBe('0xroute');
 });
 
@@ -153,11 +151,9 @@ it('survives a route:cache round-trip without the original spec ever re-running'
 
     expect($response->getStatusCode())->toBe(402);
 
-    $body = json_decode((string) $response->getContent(), true);
-    expect($body)->toBeArray();
-    /** @var array{accepts: list<array{payTo: string, description?: string}>} $body */
+    $body = challengeOf($response);
     expect($body['accepts'][0]['payTo'])->toBe('0xcacheable')
-        ->and($body['accepts'][0]['description'] ?? null)->toBe('Cache-safe route');
+        ->and($body['resource']['description'] ?? null)->toBe('Cache-safe route');
 });
 
 it('preserves a closure-based skipWhen across the route-cache simulation', function (): void {

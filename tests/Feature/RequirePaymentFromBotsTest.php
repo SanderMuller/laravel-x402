@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Route;
 use X402\Facilitator\FacilitatorClient;
 use X402\Laravel\Http\Middleware\RequirePaymentFromBots;
@@ -32,7 +31,7 @@ it('returns 402 when an AI crawler is detected', function (): void {
         ->get('/article');
 
     expect($response->getStatusCode())->toBe(402)
-        ->and((string) $response->getContent())->toContain('"x402Version":1');
+        ->and(challengeOf($response)['x402Version'])->toBe(2);
 });
 
 it('routes through the fluent ::using() helper', function (): void {
@@ -59,30 +58,14 @@ it('honours custom-bound detector with extra patterns', function (): void {
 it('settles a bot payment when a valid signature is sent', function (): void {
     $this->app->instance(FacilitatorClient::class, new StubFacilitator());
 
-    $signature = base64_encode((string) json_encode([
-        'scheme' => 'exact',
-        'network' => 'eip155:8453',
-        'payload' => [
-            'signature' => '0xdeadbeef',
-            'authorization' => [
-                'from' => '0xfrom',
-                'to' => config('x402.recipient'),
-                'value' => '10000',
-                'validAfter' => Date::now()->getTimestamp() - 10,
-                'validBefore' => Date::now()->getTimestamp() + 60,
-                'nonce' => '0x' . bin2hex(random_bytes(32)),
-            ],
-        ],
-    ]));
-
     $response = $this->withHeaders([
         'User-Agent' => 'GPTBot/1.0',
-        'X-PAYMENT' => $signature,
+        'PAYMENT-SIGNATURE' => paymentHeader(),
     ])->get('/article');
 
     expect($response->getStatusCode())->toBe(200)
         ->and($response->getContent())->toBe('free for humans')
-        ->and($response->headers->get('X-PAYMENT-RESPONSE'))->not->toBeNull();
+        ->and($response->headers->get('PAYMENT-RESPONSE'))->not->toBeNull();
 });
 
 it('reads patterns through the service-provider config closure', function (): void {

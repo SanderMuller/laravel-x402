@@ -58,7 +58,7 @@ final class X402 extends Facade
      * calls (`assertSettled`, `assertNothingSettled`).
      *
      *   $fake = X402::fake();
-     *   $this->withHeader('X-PAYMENT', $sig)->get('/premium')->assertOk();
+     *   $this->withHeader('PAYMENT-SIGNATURE', $sig)->get('/premium')->assertOk();
      *   $fake->assertSettled();
      *
      * The fake is wrapped in DispatchingFacilitator so PaymentSettled /

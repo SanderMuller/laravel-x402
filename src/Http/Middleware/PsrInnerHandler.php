@@ -18,11 +18,11 @@ use Symfony\Component\HttpFoundation\Response;
  * upstream PSR-15 component (`PaymentEnforcer` / `PaymentResponseCache`)
  * delegates to the next layer.
  *
- * Side-effect: if the upstream attaches an `x402.settle` attribute on the
- * PSR request (post-settle), it is forwarded onto the Laravel request as
- * `x402_settle` so controllers can read the receipt via the `x402Settle()`
- * Request macro. The attribute is absent on cache-replay paths and the
- * forward becomes a no-op there — safe to share between the two middlewares.
+ * Side-effect: if the upstream attaches an `x402.verify` attribute on the
+ * PSR request, it is forwarded onto the Laravel request as `x402_verify` so
+ * controllers can see who pays via the `x402Verify()` Request macro. Only
+ * `PaymentEnforcer` attaches it, so the forward is a no-op behind
+ * `PaymentResponseCache` — safe to share between the two middlewares.
  *
  * @internal
  */
@@ -36,10 +36,10 @@ final readonly class PsrInnerHandler implements RequestHandlerInterface
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        $settle = $request->getAttribute('x402.settle');
+        $verify = $request->getAttribute('x402.verify');
 
-        if ($settle !== null) {
-            $this->original->attributes->set('x402_settle', $settle);
+        if ($verify !== null) {
+            $this->original->attributes->set('x402_verify', $verify);
         }
 
         /** @var Response $symfonyResponse */

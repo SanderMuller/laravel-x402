@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use X402\Facilitator\SettleResult;
@@ -146,23 +145,7 @@ it('full request flow — settle through middleware writes a payment row', funct
 
     Route::middleware('x402:0.01,USDC,base')->get('/premium-history', fn (): string => 'ok');
 
-    $sig = base64_encode((string) json_encode([
-        'scheme' => 'exact',
-        'network' => 'eip155:8453',
-        'payload' => [
-            'signature' => '0xdeadbeef',
-            'authorization' => [
-                'from' => '0xpayer',
-                'to' => config('x402.recipient'),
-                'value' => '10000',
-                'validAfter' => Date::now()->getTimestamp() - 10,
-                'validBefore' => Date::now()->getTimestamp() + 60,
-                'nonce' => '0x' . bin2hex(random_bytes(32)),
-            ],
-        ],
-    ]));
-
-    $this->withHeader('X-PAYMENT', $sig)->get('/premium-history')->assertOk();
+    $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())->get('/premium-history')->assertOk();
 
     expect(Payment::settled()->count())->toBe(1);
     /** @var Payment $row */

@@ -30,10 +30,8 @@ it('charges the Priceable model price instead of the middleware fallback', funct
 
     expect($response->getStatusCode())->toBe(402);
 
-    $body = json_decode((string) $response->getContent(), true);
-    expect($body)->toBeArray();
-    /** @var array{accepts: list<array{maxAmountRequired: string}>} $body */
-    $atomic = $body['accepts'][0]['maxAmountRequired'];
+    $body = challengeOf($response);
+    $atomic = $body['accepts'][0]['amount'];
 
     // 0.10 USDC at 6 decimals = 100000 (model wins). Fallback would be 999000000.
     expect($atomic)->toBe('100000');
@@ -45,8 +43,6 @@ it('falls back to the middleware amount when no parameter is Priceable', functio
 
     $response = $this->get('/free/anything');
 
-    $body = json_decode((string) $response->getContent(), true);
-    expect($body)->toBeArray();
-    /** @var array{accepts: list<array{maxAmountRequired: string}>} $body */
-    expect($body['accepts'][0]['maxAmountRequired'])->toBe('50000');
+    $body = challengeOf($response);
+    expect($body['accepts'][0]['amount'])->toBe('50000');
 });

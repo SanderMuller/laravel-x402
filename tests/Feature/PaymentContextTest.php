@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use X402\Laravel\Events\PaymentRejected;
@@ -17,25 +16,6 @@ afterEach(function (): void {
     $this->app->make(PaymentContextRegistry::class)->reset();
 });
 
-function paymentContextSignedHeader(): string
-{
-    return base64_encode((string) json_encode([
-        'scheme' => 'exact',
-        'network' => 'eip155:8453',
-        'payload' => [
-            'signature' => '0xdeadbeef',
-            'authorization' => [
-                'from' => '0xfrom',
-                'to' => config('x402.recipient'),
-                'value' => '10000',
-                'validAfter' => Date::now()->getTimestamp() - 10,
-                'validBefore' => Date::now()->getTimestamp() + 60,
-                'nonce' => '0x' . bin2hex(random_bytes(32)),
-            ],
-        ],
-    ]));
-}
-
 it('PaymentSettled carries challenge, signature, and captured context', function (): void {
     Event::fake([PaymentSettled::class]);
 
@@ -47,7 +27,7 @@ it('PaymentSettled carries challenge, signature, and captured context', function
 
     Route::middleware('x402:0.01,USDC,base')->get('/with-context', fn (): string => 'ok');
 
-    $this->withHeader('X-PAYMENT', paymentContextSignedHeader())
+    $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())
         ->withHeader('X-Tenant', 't42')
         ->get('/with-context')
         ->assertOk();
@@ -64,7 +44,7 @@ it('PaymentRejected carries the challenge + signature even on verify failure', f
 
     Route::middleware('x402:0.01,USDC,base')->get('/rejected-context', fn (): string => 'ok');
 
-    $this->withHeader('X-PAYMENT', paymentContextSignedHeader())->get('/rejected-context');
+    $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())->get('/rejected-context');
 
     Event::assertDispatched(PaymentRejected::class, fn (PaymentRejected $event): bool => $event->challenge instanceof PaymentRequired && $event->signature instanceof PaymentSignature);
 });
@@ -76,7 +56,7 @@ it('PaymentSettled context is empty when no capture closure is registered', func
 
     Route::middleware('x402:0.01,USDC,base')->get('/no-context', fn (): string => 'ok');
 
-    $this->withHeader('X-PAYMENT', paymentContextSignedHeader())->get('/no-context')->assertOk();
+    $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())->get('/no-context')->assertOk();
 
     Event::assertDispatched(PaymentSettled::class, fn (PaymentSettled $event): bool => $event->context === []);
 });
@@ -114,7 +94,7 @@ it('resourceFormatter rewrites the resource on dispatched events', function (): 
 
     Route::middleware('x402:0.01,USDC,base')->get('/formatted', fn (): string => 'ok');
 
-    $this->withHeader('X-PAYMENT', paymentContextSignedHeader())->get('/formatted')->assertOk();
+    $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())->get('/formatted')->assertOk();
 
     Event::assertDispatched(PaymentSettled::class, fn (PaymentSettled $event): bool => $event->resource === 'route:premium');
 });

@@ -1,59 +1,14 @@
 <?php
 
 declare(strict_types=1);
-
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use X402\Facilitator\FacilitatorClient;
-use X402\Facilitator\SettleResult;
 use X402\Laravel\Events\OutboundPaymentSent;
 use X402\Laravel\Facades\X402;
 use X402\Laravel\Http\Middleware\RequirePayment;
 use X402\Laravel\Tests\Stubs\StubFacilitator;
-
-function signedHeaderForMidGaps(): string
-{
-    return base64_encode((string) json_encode([
-        'scheme' => 'exact',
-        'network' => 'eip155:8453',
-        'payload' => [
-            'signature' => '0xdeadbeef',
-            'authorization' => [
-                'from' => '0xfrom',
-                'to' => config('x402.recipient'),
-                'value' => '10000',
-                'validAfter' => Date::now()->getTimestamp() - 10,
-                'validBefore' => Date::now()->getTimestamp() + 60,
-                'nonce' => '0x' . bin2hex(random_bytes(32)),
-            ],
-        ],
-    ]));
-}
-
-it('exposes the SettleResult on the Request via x402Settle macro', function (): void {
-    $this->app->instance(FacilitatorClient::class, new StubFacilitator());
-
-    Route::middleware((string) RequirePayment::using('0.01'))
-        ->get('/macro', function (Request $request): array {
-            $settle = $request->x402Settle();
-
-            return [
-                'has' => $settle instanceof SettleResult,
-                'tx' => $settle?->transaction,
-            ];
-        });
-
-    $response = $this->withHeader('X-PAYMENT', signedHeaderForMidGaps())->get('/macro');
-
-    expect($response->getStatusCode())->toBe(200)
-        ->and($response->json('has'))
-        ->toBeTrue()
-        ->and($response->json('tx'))
-        ->toBe('0xtxhash');
-});
 
 it('reads network slugs from config, allowing custom chains', function (): void {
     $this->app->instance(FacilitatorClient::class, new StubFacilitator());
@@ -63,9 +18,7 @@ it('reads network slugs from config, allowing custom chains', function (): void 
         ->get('/zora', fn () => 'ok');
 
     $response = $this->get('/zora');
-    $body = json_decode((string) $response->getContent(), true);
-    expect($body)->toBeArray();
-    /** @var array{accepts: list<array{network: string}>} $body */
+    $body = challengeOf($response);
     expect($body['accepts'][0]['network'])->toBe('eip155:7777777');
 });
 
@@ -75,10 +28,7 @@ it('falls back to x402.network when the route-string macro omits the network arg
 
     Route::middleware('x402:0.01,USDC')->get('/no-net', fn () => 'ok');
 
-    $body = json_decode((string) $this->get('/no-net')->getContent(), true);
-
-    expect($body)->toBeArray();
-    /** @var array{accepts: list<array{network: string}>} $body */
+    $body = challengeOf($this->get('/no-net'));
     expect($body['accepts'][0]['network'])->toBe('eip155:7777777');
 });
 
@@ -88,10 +38,7 @@ it('falls back to x402.network on the bot route-string macro too', function (): 
 
     Route::middleware('x402.bots:0.01,USDC')->get('/no-net-bot', fn () => 'ok');
 
-    $body = json_decode((string) $this->withHeader('User-Agent', 'GPTBot/1.0')->get('/no-net-bot')->getContent(), true);
-
-    expect($body)->toBeArray();
-    /** @var array{accepts: list<array{network: string}>} $body */
+    $body = challengeOf($this->withHeader('User-Agent', 'GPTBot/1.0')->get('/no-net-bot'));
     expect($body['accepts'][0]['network'])->toBe('eip155:7777777');
 });
 
@@ -108,9 +55,7 @@ it('resolves asset address+decimals from config map by symbol', function (): voi
         ->get('/pyusd', fn () => 'ok');
 
     $response = $this->get('/pyusd');
-    $body = json_decode((string) $response->getContent(), true);
-    expect($body)->toBeArray();
-    /** @var array{accepts: list<array{asset: string}>} $body */
+    $body = challengeOf($response);
     expect($body['accepts'][0]['asset'])->toBe('0x6c3ea9036406852006290770BEdFcAbA0e23A0e8');
 });
 
@@ -141,9 +86,7 @@ it('falls back to the default asset block when the configured default symbol is 
         ->get('/default', fn () => 'ok');
 
     $response = $this->get('/default');
-    $body = json_decode((string) $response->getContent(), true);
-    expect($body)->toBeArray();
-    /** @var array{accepts: list<array{asset: string}>} $body */
+    $body = challengeOf($response);
     expect($body['accepts'][0]['asset'])->toBe('0xdefault');
 });
 
@@ -182,7 +125,7 @@ it('FakeFacilitator wired via X402::fake records calls', function (): void {
 
     $fake = X402::fake();
 
-    $this->withHeader('X-PAYMENT', signedHeaderForMidGaps())->get('/fake');
+    $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())->get('/fake');
 
     expect($fake->verifyCalls())->toHaveCount(1)
         ->and($fake->settleCalls())

@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 use X402\Laravel\Facades\X402;
@@ -40,7 +39,7 @@ it('asks for payment however the client writes the path', function (string $uri)
     $response = requestFromWebServer($uri);
 
     expect($response->getStatusCode())->toBe(402)
-        ->and($response->getContent())->not->toContain('paid content');
+        ->and($response->getContent())->toBe('');
 })->with([
     '/premium', '/premium/', '/premium//', '/premium/?a=b', '/%70remium', '/index.php/premium', '/index.php/premium/',
     '/', '/index.php', '/index.php/',
@@ -63,23 +62,8 @@ it('asks for payment when a proxy adds a path prefix', function (): void {
 
 it('serves the page to a buyer who pays on another spelling', function (string $uri): void {
     $facilitator = X402::fake();
-    $payment = base64_encode((string) json_encode([
-        'scheme' => 'exact',
-        'network' => 'eip155:8453',
-        'payload' => [
-            'signature' => '0xdeadbeef',
-            'authorization' => [
-                'from' => '0xfrom',
-                'to' => config('x402.recipient'),
-                'value' => '10000',
-                'validAfter' => Date::now()->getTimestamp() - 10,
-                'validBefore' => Date::now()->getTimestamp() + 60,
-                'nonce' => '0x' . bin2hex(random_bytes(32)),
-            ],
-        ],
-    ]));
 
-    $response = requestFromWebServer($uri, server: ['HTTP_X_PAYMENT' => $payment]);
+    $response = requestFromWebServer($uri, server: ['HTTP_PAYMENT_SIGNATURE' => paymentHeader()]);
 
     expect($response->getStatusCode())->toBe(200)
         ->and($response->getContent())->toBe('paid content')

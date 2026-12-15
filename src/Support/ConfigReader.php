@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace X402\Laravel\Support;
 
 use Illuminate\Contracts\Config\Repository;
+use X402\Protocol\Version;
 
 /**
  * Type-narrowing wrapper around `Illuminate\Contracts\Config\Repository`.
@@ -66,6 +67,16 @@ final class ConfigReader
 
         /** @var array<string, mixed> $value */
         return $value;
+    }
+
+    /**
+     * The protocol version this app serves. The enforcer, the facilitator
+     * client and the response cache all read it here: a payment that arrives
+     * in one version cannot be settled or replayed in the other.
+     */
+    public static function protocolVersion(Repository $config): Version
+    {
+        return Version::from(self::string($config, 'x402.version', Version::V2->value));
     }
 
     /**

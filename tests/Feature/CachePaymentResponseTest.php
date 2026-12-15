@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Routing\Router;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Route;
 use X402\Facilitator\FacilitatorClient;
 use X402\Laravel\Facades\X402;
@@ -35,12 +34,12 @@ it('replays the cached response when the same signed header arrives twice', func
             // produce a new body. If cache works, body stays identical.
             fn (): array => ['t' => microtime(true)]);
 
-    $header = signedHeaderForCacheTest();
+    $header = paymentHeader();
 
-    $first = $this->withHeader('X-PAYMENT', $header)->get('/cached');
+    $first = $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/cached');
     expect($first->getStatusCode())->toBe(200);
 
-    $second = $this->withHeader('X-PAYMENT', $header)->get('/cached');
+    $second = $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/cached');
     expect($second->getStatusCode())->toBe(200)
         ->and($second->getContent())
         ->toBe($first->getContent());
@@ -57,38 +56,14 @@ it('forge guard — same (network, from, nonce) tuple but different signature by
     Route::middleware(['x402.cache', (string) RequirePayment::using('0.01')])
         ->get('/forge', fn (): string => 'paid-content');
 
-    $authorization = [
-        'from' => '0xfrom',
-        'to' => config('x402.recipient'),
-        'value' => '10000',
-        'validAfter' => Date::now()->getTimestamp() - 10,
-        'validBefore' => Date::now()->getTimestamp() + 60,
-        'nonce' => '0x' . bin2hex(random_bytes(32)),
-    ];
+    // Same (network, from, nonce) tuple, different signature bytes — this is
+    // the on-chain-observable replay an attacker could mount without binding
+    // the cache key to the raw header bytes.
+    $nonce = ['nonce' => '0x' . bin2hex(random_bytes(32))];
+    $genuine = paymentHeader('0xgenuine' . bin2hex(random_bytes(16)), $nonce);
+    $forged = paymentHeader('0xforged' . bin2hex(random_bytes(16)), $nonce);
 
-    $genuine = base64_encode((string) json_encode([
-        'scheme' => 'exact',
-        'network' => 'eip155:8453',
-        'payload' => [
-            'signature' => '0xgenuine' . bin2hex(random_bytes(16)),
-            'authorization' => $authorization,
-        ],
-    ]));
-
-    $forged = base64_encode((string) json_encode([
-        'scheme' => 'exact',
-        'network' => 'eip155:8453',
-        'payload' => [
-            // Same (network, from, nonce) tuple as $genuine; different
-            // signature bytes — this is the on-chain-observable replay
-            // an attacker could mount without binding the cache key to
-            // the raw header bytes.
-            'signature' => '0xforged' . bin2hex(random_bytes(16)),
-            'authorization' => $authorization,
-        ],
-    ]));
-
-    $first = $this->withHeader('X-PAYMENT', $genuine)->get('/forge');
+    $first = $this->withHeader('PAYMENT-SIGNATURE', $genuine)->get('/forge');
     expect($first->getStatusCode())->toBe(200);
 
     // The forged header has the same (network, from, nonce) public tuple
@@ -97,11 +72,11 @@ it('forge guard — same (network, from, nonce) tuple but different signature by
     // body must NOT be returned — without this guard, an attacker who
     // observed the on-chain settlement could replay the cached "paid"
     // response without paying.
-    $second = $this->withHeader('X-PAYMENT', $forged)->get('/forge');
+    $second = $this->withHeader('PAYMENT-SIGNATURE', $forged)->get('/forge');
 
     expect($second->getStatusCode())->not->toBe(200)
         ->and((string) $second->getContent())->not->toContain('paid-content')
-        ->and((string) $second->getContent())->toContain('replay');
+        ->and(challengeOf($second)['error'])->toContain('replay');
 });
 
 it('does not cache 402 responses', function (): void {
@@ -110,9 +85,9 @@ it('does not cache 402 responses', function (): void {
     Route::middleware(['x402.cache', (string) RequirePayment::using('0.01')])
         ->get('/rejected', fn (): string => 'should-never-render');
 
-    $header = signedHeaderForCacheTest();
+    $header = paymentHeader();
 
-    $first = $this->withHeader('X-PAYMENT', $header)->get('/rejected');
+    $first = $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/rejected');
     expect($first->getStatusCode())->toBe(402);
 
     // After verify failure, switch to a passing facilitator. If 402 had
@@ -120,7 +95,7 @@ it('does not cache 402 responses', function (): void {
     // misses and the new facilitator runs.
     $this->app->instance(FacilitatorClient::class, new StubFacilitator(verifyOk: true));
 
-    $second = $this->withHeader('X-PAYMENT', signedHeaderForCacheTest())->get('/rejected');
+    $second = $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())->get('/rejected');
     expect($second->getStatusCode())->toBe(200);
 });
 
@@ -147,15 +122,15 @@ it('named-route cache scoping shares hits across query-string variants', functio
         ->get('/named', fn (): array => ['t' => microtime(true)])
         ->name('cache.named');
 
-    $header = signedHeaderForCacheTest();
+    $header = paymentHeader();
 
-    // Same X-PAYMENT, same named route, different query strings — the
+    // Same PAYMENT-SIGNATURE, same named route, different query strings — the
     // resourceResolver default keys off Route::current()->getName(), so
     // both retries collapse to the same cache scope.
-    $first = $this->withHeader('X-PAYMENT', $header)->get('/named?ref=a');
+    $first = $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/named?ref=a');
     expect($first->getStatusCode())->toBe(200);
 
-    $second = $this->withHeader('X-PAYMENT', $header)->get('/named?ref=b');
+    $second = $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/named?ref=b');
     expect($second->getStatusCode())->toBe(200)
         ->and($second->getContent())
         ->toBe($first->getContent())
@@ -169,10 +144,10 @@ it('unnamed routes fall back to the URI path for cache scoping', function (): vo
     Route::middleware(['x402.cache', (string) RequirePayment::using('0.01')])
         ->get('/unnamed', fn (): array => ['t' => microtime(true)]);
 
-    $header = signedHeaderForCacheTest();
+    $header = paymentHeader();
 
-    $first = $this->withHeader('X-PAYMENT', $header)->get('/unnamed');
-    $second = $this->withHeader('X-PAYMENT', $header)->get('/unnamed');
+    $first = $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/unnamed');
+    $second = $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/unnamed');
 
     expect($second->getContent())->toBe($first->getContent())
         ->and($fake->settleCalls())
@@ -191,22 +166,3 @@ it('keeps the response-cache TTL independent of the nonce TTL', function (): voi
     expect($cache)->toBeInstanceOf(PaymentResponseCache::class)
         ->and($this->app->make(NonceStoreContract::class))->not->toBe($cache);
 });
-
-function signedHeaderForCacheTest(): string
-{
-    return base64_encode((string) json_encode([
-        'scheme' => 'exact',
-        'network' => 'eip155:8453',
-        'payload' => [
-            'signature' => '0xsignature' . bin2hex(random_bytes(8)),
-            'authorization' => [
-                'from' => '0xfrom',
-                'to' => config('x402.recipient'),
-                'value' => '10000',
-                'validAfter' => Date::now()->getTimestamp() - 10,
-                'validBefore' => Date::now()->getTimestamp() + 60,
-                'nonce' => '0x' . bin2hex(random_bytes(32)),
-            ],
-        ],
-    ]));
-}

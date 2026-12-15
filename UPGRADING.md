@@ -2,6 +2,96 @@
 
 ## From 0.8.x to 0.9.0
 
+### The buyer is charged after your controller succeeds
+
+Before, the buyer was charged and then your controller ran, so a 404, 422 or 500
+cost money. Now the payment is checked, your controller runs, and the buyer is
+charged if the page did not fail. See
+[When the buyer is charged](README.md#when-the-buyer-is-charged).
+
+- **`$request->x402Settle()` is gone.** There is no receipt yet when your
+  controller runs. Use `$request->x402Verify()` to see who pays, and the
+  `PaymentSettled` event for the transaction.
+- **`PaymentSettled` listeners now run after your controller.** Check
+  controllers that read something a listener wrote.
+- **Your controller runs before the buyer has paid.** The charge can still fail.
+  Move work that cannot be undone to a `PaymentSettled` listener, also giving
+  access through a session, a cookie, the cache or the database.
+- **Your controller must return its response.** Output that it sends itself, with
+  `echo`, `exit` or `response()->send()`, reaches the buyer before the charge.
+- If a page can take longer than 60 seconds, raise `X402_MAX_TIMEOUT`.
+
+```diff
+-$payer = $request->x402Settle()?->payer;
++$payer = $request->x402Verify()?->payer;
+```
+
+### Your routes serve protocol v2 by default
+
+`x402.version` now defaults to `v2`. The middleware, the facilitator client
+and the `x402.cache` middleware all use it.
+
+| | v1 | v2 |
+|---|---|---|
+| Challenge | JSON body | `PAYMENT-REQUIRED` header, empty body |
+| Payment | `X-PAYMENT` | `PAYMENT-SIGNATURE` |
+| Receipt | `X-PAYMENT-RESPONSE` | `PAYMENT-RESPONSE` |
+
+A v2 route ignores `X-PAYMENT` and answers 402, so buyers need a client that
+speaks v2.
+
+**If you published the config, you are still on v1.** Your copy has
+`env('X402_VERSION', 'v1')`. Set `X402_VERSION=v2`, or change the fallback in
+`config/x402.php`.
+
+In tests that send a payment or read a challenge:
+
+- send `PAYMENT-SIGNATURE` instead of `X-PAYMENT`
+- decode the challenge from the `PAYMENT-REQUIRED` header (base64 JSON)
+- read the price from `amount` instead of `maxAmountRequired`
+- read the route's description from `resource.description`
+
+### Staying on v1
+
+v1 facilitators know networks by name (`base`, `base-sepolia`) and refuse
+CAIP-2 identifiers (`eip155:8453`). The shipped `networks` map turns every name
+into an identifier, so v1 needs three settings:
+
+```dotenv
+X402_VERSION=v1
+X402_NETWORK=base
+```
+
+```php
+// config/x402.php
+'networks' => [],   // send the names as they are
+```
+
+Use names in your routes too: `RequirePayment::using('0.01', network: 'base')`.
+
+### Pass the version if you build `CoinbaseFacilitator` yourself
+
+`CoinbaseFacilitator` and `PaymentResponseCacheOptions` in `php-x402` also
+default to v2 now. If you construct either one, for example in a custom
+`FacilitatorResolver`, pass the version your routes serve. A v1 route with a v2
+facilitator client cannot settle.
+
+```diff
+ new CoinbaseFacilitator(
+     // ...
++    version: Version::from(config('x402.version')),
+ );
+```
+
+### `Http::withX402()` follows the upstream server
+
+- `x402.version` no longer affects outbound payments. A 402 with a
+  `PAYMENT-REQUIRED` header is paid in v2, any other 402 in v1.
+- `validAfter` and `validBefore` are sent as decimal strings, and v2 payments
+  include `accepted`. Payments without these were refused.
+- Offers that name the network by slug, or that leave out `extra.name`, now get
+  a valid signature.
+
 ### The deprecated `BotDetector` and `FakeFacilitator` are gone
 
 Both were deprecated in 0.5.0. Use the `php-x402` classes, which have the same
@@ -14,6 +104,24 @@ methods:
 -use X402\Laravel\Testing\FakeFacilitator;
 +use X402\Testing\FakeFacilitator;
 ```
+
+### Check your facilitator
+
+The default facilitator settles on testnets only, and routes charge on Base
+mainnet unless you set a network. See
+[Networks and facilitators](README.md#networks-and-facilitators).
+
+### `php-x402` floor bumped to `^0.9`
+
+Your routes also get these changes:
+
+- A HEAD request is never charged. It gets a 402, even with a payment.
+- A payment header with JSON that is not an object gets a 400.
+
+See the
+[`php-x402` upgrade notes](https://github.com/SanderMuller/php-x402/blob/main/UPGRADING.md#from-08x-to-090)
+for the rest. Its new cache key prefixes do not affect you: this package sets
+its own.
 
 ## From 0.7.x to 0.8.0
 

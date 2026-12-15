@@ -31,7 +31,7 @@ use X402\Client\PrivateKeyWallet;
 use X402\Client\Wallet;
 use X402\Facilitator\CoinbaseFacilitator;
 use X402\Facilitator\FacilitatorClient;
-use X402\Facilitator\SettleResult;
+use X402\Facilitator\VerifyResult;
 use X402\Laravel\Cache\LaravelNonceStore;
 use X402\Laravel\Cache\LaravelPsr16Bridge;
 use X402\Laravel\Client\ConfiguredWalletResolver;
@@ -60,7 +60,6 @@ use X402\Laravel\Support\EnforcementPolicy;
 use X402\Laravel\Support\NetworkRegistry;
 use X402\Laravel\Support\PaymentContextRegistry;
 use X402\Laravel\Support\SchemeMap;
-use X402\Protocol\Version;
 use X402\Replay\NonceStoreContract;
 use X402\Schemes\Evm\ExactScheme;
 use X402\Server\BotDetector;
@@ -151,7 +150,7 @@ final class X402ServiceProvider extends ServiceProvider
             $headerOverride = ConfigReader::stringListOrNull($config, 'x402.response_cache.response_headers');
 
             $optionArgs = [
-                'version' => Version::from(ConfigReader::string($config, 'x402.version', 'v1')),
+                'version' => ConfigReader::protocolVersion($config),
                 'ttl' => ConfigReader::int($config, 'x402.response_cache.ttl', 3600),
                 'prefix' => ConfigReader::string($config, 'x402.response_cache.prefix', 'x402:idem:v2:'),
                 // Route-aware cache scoping: prefer the matched route name
@@ -205,6 +204,7 @@ final class X402ServiceProvider extends ServiceProvider
                 streamFactory: $app->make(StreamFactoryInterface::class),
                 baseUrl: ConfigReader::string($config, 'x402.facilitator.url', CoinbaseFacilitator::DEFAULT_BASE_URL),
                 defaultHeaders: $auth,
+                version: ConfigReader::protocolVersion($config),
             );
         });
 
@@ -329,11 +329,11 @@ final class X402ServiceProvider extends ServiceProvider
         $http = $this->app->make(HttpFactory::class);
         HttpClientMacro::register($http, $this->app);
 
-        Request::macro('x402Settle', function (): ?SettleResult {
+        Request::macro('x402Verify', function (): ?VerifyResult {
             /** @var Request $this */
-            $value = $this->attributes->get('x402_settle');
+            $value = $this->attributes->get('x402_verify');
 
-            return $value instanceof SettleResult ? $value : null;
+            return $value instanceof VerifyResult ? $value : null;
         });
 
         $this->registerRateLimiter();

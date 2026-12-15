@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use X402\Facilitator\FacilitatorClient;
@@ -17,25 +16,6 @@ use X402\Testing\FakeFacilitator;
 beforeEach(function (): void {
     Route::middleware((string) RequirePayment::using('0.01'))->get('/premium', fn () => 'paid content');
 });
-
-function resolverIntegrationHeader(): string
-{
-    return base64_encode((string) json_encode([
-        'scheme' => 'exact',
-        'network' => 'eip155:8453',
-        'payload' => [
-            'signature' => '0xdeadbeef',
-            'authorization' => [
-                'from' => '0xfrom',
-                'to' => config('x402.recipient'),
-                'value' => '10000',
-                'validAfter' => Date::now()->getTimestamp() - 10,
-                'validBefore' => Date::now()->getTimestamp() + 60,
-                'nonce' => '0x' . bin2hex(random_bytes(32)),
-            ],
-        ],
-    ]));
-}
 
 it('RequirePayment uses the bound FacilitatorResolver, not FacilitatorClient directly', function (): void {
     $captured = [];
@@ -68,11 +48,11 @@ it('RequirePayment uses the bound FacilitatorResolver, not FacilitatorClient dir
 
     $this->app->instance(FacilitatorResolver::class, $resolver);
 
-    $this->withHeaders(['X-Tenant' => 'a', 'X-PAYMENT' => resolverIntegrationHeader()])
+    $this->withHeaders(['X-Tenant' => 'a', 'PAYMENT-SIGNATURE' => paymentHeader()])
         ->get('/premium')
         ->assertOk();
 
-    $this->withHeaders(['X-Tenant' => 'b', 'X-PAYMENT' => resolverIntegrationHeader()])
+    $this->withHeaders(['X-Tenant' => 'b', 'PAYMENT-SIGNATURE' => paymentHeader()])
         ->get('/premium')
         ->assertOk();
 
@@ -90,7 +70,7 @@ it('default resolver still dispatches PaymentSettled events', function (): void 
 
     X402::fake();
 
-    $this->withHeader('X-PAYMENT', resolverIntegrationHeader())
+    $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())
         ->get('/premium')
         ->assertOk();
 
@@ -114,7 +94,7 @@ it('resolver-returned facilitator is the one fed into PaymentEnforcer', function
 
     $fake->rejectVerify('tenant-rejected');
 
-    $this->withHeader('X-PAYMENT', resolverIntegrationHeader())
+    $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())
         ->get('/premium')
         ->assertStatus(402);
 
@@ -138,7 +118,7 @@ it('custom-resolver-returned facilitator still fires PaymentSettled events', fun
 
     $this->app->instance(FacilitatorResolver::class, $resolver);
 
-    $this->withHeader('X-PAYMENT', resolverIntegrationHeader())
+    $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())
         ->get('/premium')
         ->assertOk();
 

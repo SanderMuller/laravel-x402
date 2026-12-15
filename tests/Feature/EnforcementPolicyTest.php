@@ -25,7 +25,7 @@ it('skips enforcement entirely when the policy predicate returns false', functio
 
     expect($response->getStatusCode())->toBe(200)
         ->and($response->getContent())->toBe('paid content')
-        ->and($response->headers->has('X-PAYMENT-RESPONSE'))->toBeFalse();
+        ->and($response->headers->has('PAYMENT-RESPONSE'))->toBeFalse();
 });
 
 it('enforces normally when the policy predicate returns true', function (): void {

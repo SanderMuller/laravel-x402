@@ -6,13 +6,18 @@ namespace X402\Laravel\Http\Middleware;
 
 use Closure;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as IlluminateResponse;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 use X402\Laravel\Facilitator\FacilitatorResolver;
 use X402\Laravel\Server\EloquentPriceTable;
 use X402\Laravel\Support\AssetRegistry;
@@ -21,7 +26,6 @@ use X402\Laravel\Support\EnforcementPolicy;
 use X402\Laravel\Support\NetworkRegistry;
 use X402\Laravel\Support\SchemeMap;
 use X402\Protocol\PaymentRequired;
-use X402\Protocol\Version;
 use X402\Replay\NonceStoreContract;
 use X402\Server\BotDetector;
 use X402\Server\PaymentEnforcer;
@@ -43,7 +47,7 @@ use X402\Support\PriceParser;
  *
  * Middleware parameters:
  *   - amount       (decimal in human units, e.g. 0.01 USDC = "10000" atomic)
- *   - asset symbol (USDC by default — informational, asset address is from config)
+ *   - asset symbol (USDC by default — picks the `x402.assets` entry)
  *   - network slug (base | base-sepolia | ethereum | polygon | arbitrum, or raw CAIP-2)
  *
  * Per-request behaviour:
@@ -146,19 +150,28 @@ final readonly class RequirePayment
         // The price table and the enforcer get this same string. Do not derive
         // it twice: one page has many spellings (`/a`, `/a/`, `/index.php/a`),
         // and the enforcer serves a resource without a price for free.
-        $resourcePath = '/' . ltrim($request->path(), '/');
+        $resource = '/' . ltrim($request->path(), '/');
 
         /** @var array<string, mixed> $routeParameters */
         $routeParameters = $request->route()?->parameters() ?? [];
 
         $priceTable = new EloquentPriceTable(
             routeParameters: $routeParameters,
-            expectedResource: $resourcePath,
+            expectedResource: $resource,
             challengeBuilder: fn (string $resolvedAmount): PaymentRequired => $this->buildChallenge($resolvedAmount, $asset, $networkSlug, $request, $spec),
             fallbackAmount: $amount,
         );
 
         $facilitator = $this->facilitators->resolve($request);
+
+        $isServed = false;
+        $page = static function (Request $request) use ($next, &$isServed): Response {
+            /** @var Response $response */
+            $response = $next($request);
+            $isServed = self::isServed($response);
+
+            return $response;
+        };
 
         $enforcer = new PaymentEnforcer(
             priceTable: $priceTable,
@@ -167,20 +180,41 @@ final readonly class RequirePayment
             schemes: $this->schemes->map,
             responseFactory: $this->psr17,
             streamFactory: $this->psr17,
-            version: Version::from(ConfigReader::string($this->config, 'x402.version', 'v1')),
-            resourceResolver: static fn (): string => $resourcePath,
+            version: ConfigReader::protocolVersion($this->config),
+            resourceResolver: static fn (): string => $resource,
             // Global EnforcementPolicy is checked above (see $globalPredicate); the
             // core shouldEnforce slot stays at its null default.
             logger: $this->logger,
+            shouldSettle: static function () use (&$isServed): bool {
+                return $isServed;
+            },
         );
 
         $psrRequest = $this->symfonyToPsr->createRequest($request);
 
-        $handler = new PsrInnerHandler($next, $request, $this->symfonyToPsr);
+        $handler = new PsrInnerHandler($page, $request, $this->symfonyToPsr);
 
         $psrResponse = $enforcer->process($psrRequest, $handler);
 
         return $this->psrToSymfony->createResponse($psrResponse);
+    }
+
+    /**
+     * Whether the page succeeded, so that the buyer pays.
+     *
+     * The status is not enough. Laravel answers a browser-like request with a
+     * redirect when the input is invalid or the user is not logged in. The
+     * router keeps the exception on such a response. A `HttpResponseException`
+     * is no failure: it only carries the response that the page chose.
+     */
+    private static function isServed(Response $response): bool
+    {
+        $exception = $response instanceof IlluminateResponse || $response instanceof JsonResponse || $response instanceof RedirectResponse
+            ? $response->exception
+            : null;
+
+        return $response->getStatusCode() < 400
+            && (! $exception instanceof Throwable || $exception instanceof HttpResponseException);
     }
 
     private function buildChallenge(string $amount, string $assetSymbol, string $networkSlug, Request $request, ?MiddlewareSpec $spec = null): PaymentRequired

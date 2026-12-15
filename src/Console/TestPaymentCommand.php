@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace X402\Laravel\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 final class TestPaymentCommand extends Command
@@ -47,7 +48,7 @@ final class TestPaymentCommand extends Command
             'status' => $response->status(),
             'success' => $response->successful(),
             'receipt' => $this->extractReceipt($response->header('X-PAYMENT-RESPONSE'), $response->header('PAYMENT-RESPONSE')),
-            'challenge' => $response->status() === 402 ? $response->json() : null,
+            'challenge' => $response->status() === 402 ? json_decode($this->challengeJson($response), true) : null,
         ];
 
         if ($json) {
@@ -74,7 +75,7 @@ final class TestPaymentCommand extends Command
 
         if ($response->status() === 402) {
             $this->warn('402 — payment required.');
-            $this->line($response->body());
+            $this->line($this->challengeJson($response));
 
             return self::SUCCESS;
         }
@@ -83,6 +84,16 @@ final class TestPaymentCommand extends Command
         $this->line($response->body());
 
         return self::FAILURE;
+    }
+
+    /**
+     * v2 servers put the challenge in a header, v1 servers in the body.
+     */
+    private function challengeJson(Response $response): string
+    {
+        $header = $response->header('PAYMENT-REQUIRED');
+
+        return $header === '' ? $response->body() : (string) base64_decode($header, true);
     }
 
     private function extractReceipt(string $primary, string $fallback): ?string

@@ -9,12 +9,16 @@ return [
     | Protocol version
     |--------------------------------------------------------------------------
     |
-    | "v1" or "v2". v2 (Dec 2025) renamed the wire headers; v1 SDKs still
-    | dominate deployments. Pick the version your facilitator and clients
-    | speak.
+    | "v1" or "v2". The version this app serves: the 402 challenge, the
+    | facilitator calls and the response cache all use it. Outbound calls
+    | through `Http::withX402()` follow the version of the upstream server.
+    |
+    | Serving v1 needs two more settings, because v1 facilitators refuse
+    | CAIP-2 identifiers: `networks` below set to [], and X402_NETWORK set
+    | to a slug such as "base".
     */
 
-    'version' => env('X402_VERSION', 'v1'),
+    'version' => env('X402_VERSION', 'v2'),
 
     /*
     |--------------------------------------------------------------------------
@@ -40,6 +44,9 @@ return [
     |
     | "eip155:8453" = Base mainnet. Other supported: 84532 (Base Sepolia),
     | 1 (Ethereum), 137 (Polygon), 42161 (Arbitrum One).
+    |
+    | The facilitator must support this network. The default facilitator
+    | settles on testnets only. See "Networks and facilitators" in the README.
     */
 
     'network' => env('X402_NETWORK', 'eip155:8453'),
@@ -111,8 +118,9 @@ return [
     | Facilitator
     |--------------------------------------------------------------------------
     |
-    | Default = Coinbase's hosted facilitator (free tier 1,000 tx/month). Set
-    | "auth" headers when using the CDP-authenticated endpoint.
+    | The default, https://x402.org/facilitator, settles on testnets only. To
+    | take payments on Base mainnet, set the URL of a facilitator that
+    | supports it, and its "auth" headers if it needs them.
     */
 
     'facilitator' => [
@@ -210,6 +218,9 @@ return [
     |--------------------------------------------------------------------------
     | Max payment timeout (seconds)
     |--------------------------------------------------------------------------
+    |
+    | How long a signed payment stays valid. The buyer is charged after the page
+    | ran, so this must be longer than your slowest paid page takes.
     */
 
     'max_timeout_seconds' => (int) env('X402_MAX_TIMEOUT', 60),

@@ -51,6 +51,13 @@ X402_RECIPIENT=0xYourReceivingAddress
 X402_PRIVATE_KEY=0x...   # only needed for Http::withX402()
 ```
 
+## Networks and facilitators
+
+The shipped config charges USDC on Base mainnet. The default facilitator,
+`https://x402.org/facilitator`, settles on testnets only. Before you charge
+real money, set `X402_FACILITATOR_URL` to a facilitator that supports Base
+mainnet.
+
 ## Recipes
 
 ### Gate a route (flat price)
@@ -85,7 +92,7 @@ Available overrides:
 |---|---|
 | `->payTo($address)` | Override `x402.recipient` for this route. |
 | `->onNetwork($slug)` | `base`, `base-sepolia`, `ethereum`, `polygon`, `arbitrum`, or raw CAIP-2. |
-| `->asAsset($symbol)` | Display symbol in the challenge. |
+| `->asAsset($symbol)` | Charge in this `assets` entry: its address, decimals and EIP-712 domain. |
 | `->describing($text)` | Custom challenge description (otherwise auto-generated). |
 | `->skipWhen($predicate)` | Per-route skip. Returning `true` bypasses enforcement for this route only. |
 
@@ -189,22 +196,45 @@ nonce claim, no facilitator round-trip.
 For per-route skipping, prefer `->skipWhen()` on the builder. It's scoped,
 doesn't touch global state, and survives Octane.
 
-### Read the settle receipt in your controller
+### When the buyer is charged
 
-After a successful settlement the `SettleResult` is exposed on the request:
+The facilitator checks the payment, your controller runs, and the buyer is
+charged after that. A page that fails costs nothing: the buyer gets your answer
+and keeps the money. A page fails when:
+
+- it answers with a status of 400 or higher
+- it throws an exception, also when Laravel turns that into a redirect, as it
+  does for invalid input and for a visitor who is not logged in
+
+Other redirects are charged, because they can point to the content.
+
+> [!IMPORTANT]
+> The charge can still fail after your controller ran. The buyer then gets a
+> 402 instead of the content.
+>
+> - Do work that cannot be undone in a [`PaymentSettled`](#events) listener and
+>   not in your controller. Examples are sending an order, and giving access
+>   through a session, a cookie, the cache or the database.
+> - Return the response from your controller. Output that it sends itself, with
+>   `echo`, `exit` or `response()->send()`, reaches the buyer before the charge.
+
+The payment must outlive your controller. If a page can take longer than 60
+seconds, raise `X402_MAX_TIMEOUT`.
+
+### See who pays in your controller
 
 ```php
 Route::get('/premium', function (Request $request) {
-    $settle = $request->x402Settle();   // ?\X402\Facilitator\SettleResult
+    $verify = $request->x402Verify();   // ?\X402\Facilitator\VerifyResult
 
-    return response()->json([
-        'tx' => $settle?->transaction,
-        'payer' => $settle?->payer,
-    ]);
+    return response()->json(['payer' => $verify?->payer]);
 })->middleware(RequirePayment::using('0.01'));
 ```
 
-Returns `null` when enforcement was skipped (e.g. `enforceWhen` returned
+The transaction does not exist yet at this point. Get it from the
+`PaymentSettled` event.
+
+`x402Verify()` returns `null` when enforcement was skipped (e.g. `enforceWhen` returned
 `false`, or the route is wrapped in `RequirePaymentFromBots` and the
 caller was a human).
 
@@ -234,8 +264,16 @@ $response = Http::withX402()->get('https://api.example.com/data');
 ```
 
 The wallet key comes from `config/x402.php` (`X402_PRIVATE_KEY`). On any
-upstream 402 the macro signs a fresh authorization, retries with
-`X-PAYMENT`, and returns the second response.
+upstream 402 the macro signs a fresh authorization, retries with the
+payment header, and returns the second response. It follows the protocol
+version of the upstream server: `PAYMENT-SIGNATURE` on v2, `X-PAYMENT` on v1.
+
+> [!IMPORTANT]
+> Every call signs a new payment, and so does every attempt of `->retry()`. A
+> 202 means the upstream server is still waiting for your payment to confirm,
+> so calling again can pay twice. To send the same payment again, use
+> `ChallengeSigner` from
+> [`php-x402`](https://github.com/SanderMuller/php-x402#unfinished-payments).
 
 For per-tenant or per-request wallet selection (HD wallet derivation,
 KMS-backed signers, multi-tenant SaaS), bind a custom resolver and
@@ -339,6 +377,7 @@ use X402\Facilitator\FacilitatorClient;
 use X402\Laravel\Facilitator\DispatchingFacilitatorFactory;
 use X402\Laravel\Facilitator\FacilitatorResolver;
 use X402\Laravel\Support\PaymentContextRegistry;
+use X402\Protocol\Version;
 
 final readonly class TenantFacilitatorResolver implements FacilitatorResolver
 {
@@ -368,6 +407,7 @@ final readonly class TenantFacilitatorResolver implements FacilitatorResolver
                 streamFactory: $this->streamFactory,
                 baseUrl: $tenant->facilitator_url,
                 defaultHeaders: ['Authorization' => 'Bearer ' . $tenant->facilitator_token],
+                version: Version::from(config('x402.version')),   // must match the middleware
             ),
             events: $this->events,
             context: $this->context,
@@ -391,10 +431,10 @@ threads through.
 
 - Custom resolvers MUST wrap each returned `FacilitatorClient` in
   `DispatchingFacilitator` (use `DispatchingFacilitatorFactory::wrap()`) —
-  otherwise `PaymentSettled` / `PaymentRejected` events stop firing for
-  that tenant. Pass `container:` so request-scoped context registered
-  via `X402::capturePaymentContext()` rides along; without it, captured
-  fields silently drop on tenant traffic.
+  otherwise the payment events stop firing for that tenant. Pass
+  `container:` so request-scoped context registered via
+  `X402::capturePaymentContext()` rides along; without it, captured fields
+  silently drop on tenant traffic.
 - Resolvers should be singletons. Don't cache per-request
   `FacilitatorClient` instances on the resolver itself — that would
   bleed across requests in long-lived workers (Octane, RoadRunner).
@@ -544,7 +584,7 @@ allow-list (`Content-Type`, `Content-Length`, `Cache-Control`, `ETag`,
 `Last-Modified`, `Location`, the `PAYMENT-RESPONSE` receipt, plus a few
 others). `Set-Cookie`, `Authorization`, `Proxy-Authorization`,
 `Www-Authenticate`, and `Cookie` are always dropped: anyone replaying a
-stolen `X-PAYMENT` header would otherwise inherit the original buyer's
+stolen payment header would otherwise inherit the original buyer's
 session. Hosts that need extra headers in the cached snapshot can extend
 the allow-list:
 
@@ -612,7 +652,7 @@ it('charges and serves premium content', function (): void {
     Event::fake([PaymentSettled::class]);
     $fake = X402::fake();
 
-    $this->withHeader('X-PAYMENT', $signedHeader)
+    $this->withHeader('PAYMENT-SIGNATURE', $signedHeader)
         ->get('/premium')
         ->assertOk();
 
@@ -648,12 +688,13 @@ The most-set keys (see `config/x402.php` for the full reference):
 
 | Key | Env | Default |
 |-----|-----|---------|
+| `version` | `X402_VERSION` | `v2` — the protocol version your routes serve. For `v1`, see [UPGRADING.md](UPGRADING.md#staying-on-v1). |
 | `recipient` | `X402_RECIPIENT` | _required_ |
 | `network` | `X402_NETWORK` | `eip155:8453` (Base) — default for `x402:0.01,USDC` route-string macro when network is omitted |
 | `networks` | _(array)_ | Slug → CAIP-2 map (`base`, `polygon`, …). Add custom chains here. |
-| `asset.address` | `X402_ASSET_ADDRESS` | USDC on Base |
+| `asset.address` | `X402_ASSET_ADDRESS` | USDC on Base. An `assets` entry with the same symbol wins, and the shipped config has one for `USDC`. |
 | `assets` | _(array)_ | Symbol → `{address, decimals, eip712}` map. Resolved when `RequirePayment::using('0.01', 'PYUSD')` picks a non-default asset. |
-| `facilitator.url` | `X402_FACILITATOR_URL` | `https://x402.org/facilitator` |
+| `facilitator.url` | `X402_FACILITATOR_URL` | `https://x402.org/facilitator` (testnets only) |
 | `wallet.driver` | `X402_WALLET_DRIVER` | `private_key` (also `kms`; see Wallet drivers recipe) |
 | `wallet.private_key` | `X402_PRIVATE_KEY` | — (required when `driver=private_key`) |
 | `wallet.kms.provider` | `X402_WALLET_KMS_PROVIDER` | — (`aws`; required when `driver=kms`) |
@@ -707,7 +748,8 @@ for the version history, or [CHANGELOG.md](CHANGELOG.md).
 ## Upgrading
 
 Breaking changes between minor versions live in
-[UPGRADING.md](UPGRADING.md). `0.5.0` ships two source-level breaks
+[UPGRADING.md](UPGRADING.md). `0.9.0` serves protocol v2 by default.
+`0.5.0` ships two source-level breaks
 (`MiddlewareSpec` immutability and the `PaymentSettled` / `PaymentRejected`
 constructor expansion) plus the `php-x402 ^0.4` cache-prefix migration.
 Check the doc before bumping.
