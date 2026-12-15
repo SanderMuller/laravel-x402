@@ -14,8 +14,8 @@ use Psr\SimpleCache\CacheInterface;
  * cache store to `X402\Server\PaymentResponseCache` (which is a
  * framework-agnostic PSR-16 consumer).
  *
- * `PaymentResponseCache` only calls `get`, `set`, and `has` today; the rest
- * of the surface delegates to single-key operations so the bridge stays
+ * `PaymentResponseCache` only calls `get` and `set` today; the rest of the
+ * surface delegates to single-key operations so the bridge stays
  * usable if the upstream surface grows.
  */
 final readonly class LaravelPsr16Bridge implements CacheInterface
@@ -26,12 +26,23 @@ final readonly class LaravelPsr16Bridge implements CacheInterface
 
     public function get(string $key, mixed $default = null): mixed
     {
-        return $this->cache->get($key, $default);
+        $value = $this->cache->get($key);
+
+        if ($value === null) {
+            return $default;
+        }
+
+        // Before 0.9.0 the value was stored as an array.
+        return is_string($value) ? unserialize((string) base64_decode($value, true), ['allowed_classes' => false]) : $value;
     }
 
+    /**
+     * The value is stored as base64, because the `database` store on MySQL
+     * refuses bytes that are not UTF-8, such as a PDF.
+     */
     public function set(string $key, mixed $value, DateInterval|int|null $ttl = null): bool
     {
-        return $this->cache->put($key, $value, $ttl);
+        return $this->cache->put($key, base64_encode(serialize($value)), $ttl);
     }
 
     public function delete(string $key): bool
@@ -56,7 +67,7 @@ final readonly class LaravelPsr16Bridge implements CacheInterface
                 throw new InvalidArgumentException('PSR-16 cache keys must be strings');
             }
 
-            $out[$key] = $this->cache->get($key, $default);
+            $out[$key] = $this->get($key, $default);
         }
 
         return $out;
@@ -73,7 +84,7 @@ final readonly class LaravelPsr16Bridge implements CacheInterface
                 throw new InvalidArgumentException('PSR-16 cache keys must be strings');
             }
 
-            $ok = $this->cache->put($key, $value, $ttl) && $ok;
+            $ok = $this->set($key, $value, $ttl) && $ok;
         }
 
         return $ok;
