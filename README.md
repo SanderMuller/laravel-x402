@@ -614,8 +614,8 @@ with locks, such as `redis` or `database`.
 
 If a client's connection drops between facilitator-settle and the
 response landing, the same signed authorization can be retried — but
-the nonce store will reject the duplicate and 402 a user who already
-paid. Stack `x402.cache` *before* the payment middleware to short-
+the nonce store rejects the duplicate, and a user who already paid gets a
+400. Stack `x402.cache` *before* the payment middleware to short-
 circuit the retry with the cached 2xx body:
 
 ```php
@@ -733,7 +733,7 @@ it('charges and serves premium content', function (): void {
         ->get('/premium')
         ->assertOk();
 
-    $fake->assertSettled('https://localhost/premium');
+    $fake->assertSettled('http://localhost/premium');
     Event::assertDispatched(PaymentSettled::class);
 });
 

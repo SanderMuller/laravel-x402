@@ -20,7 +20,7 @@ use X402\Server\PaymentResponseCache;
  * connection drops between facilitator-settle and response-received,
  * the same signed authorization can be retried — the prior 2xx response
  * is replayed from cache instead of hitting the nonce store's replay
- * guard and 402-ing the user who already paid.
+ * guard, which answers 400 to a user who already paid.
  *
  * Recommended stack:
  *

@@ -214,7 +214,7 @@ return [
     | gap: if a client's connection drops between facilitator-settle and
     | response-received, the same signed authorization can be retried — the
     | prior 2xx response is replayed from cache instead of hitting the nonce
-    | store's replay guard and 402-ing the user who already paid.
+    | store's replay guard, which answers 400 to a user who already paid.
     |
     | Apply per route, before the payment middleware:
     |
