@@ -32,12 +32,13 @@ it('lists a route guarded by the legacy alias triple', function (): void {
         ->assertSuccessful();
 });
 
-it('fills in the default asset and network of a short triple', function (): void {
+it('fills in the default asset and the configured network of a short triple', function (): void {
+    config()->set('x402.network', 'eip155:84532');
     Route::get('/bots', fn (): string => 'ok')->middleware('x402.bots:0.02');
 
     $this->artisan('x402:list-routes')
         ->expectsTable(listRoutesHeaders(), [
-            ['GET|HEAD', 'bots', 'RequirePaymentFromBots', '0.02', 'USDC', 'base', '(default)', 'no'],
+            ['GET|HEAD', 'bots', 'RequirePaymentFromBots', '0.02', 'USDC', 'eip155:84532', '(default)', 'no'],
         ])
         ->assertSuccessful();
 });
@@ -63,7 +64,7 @@ it('falls back to the triple parse when a spec token does not decode', function 
 
     $this->artisan('x402:list-routes')
         ->expectsTable(listRoutesHeaders(), [
-            ['GET|HEAD', 'corrupt', 'RequirePayment', $token, 'USDC', 'base', '(default)', 'no'],
+            ['GET|HEAD', 'corrupt', 'RequirePayment', $token, 'USDC', 'eip155:8453', '(default)', 'no'],
         ])
         ->assertSuccessful();
 });

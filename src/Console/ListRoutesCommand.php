@@ -144,7 +144,7 @@ final class ListRoutesCommand extends Command
             $kind,
             $parts[0] ?? '?',
             $parts[1] ?? 'USDC',
-            $parts[2] ?? 'base',
+            $parts[2] ?? config()->string('x402.network'),
             '(default)',
             'no',
         ];
