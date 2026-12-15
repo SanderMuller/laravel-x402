@@ -524,7 +524,7 @@ row stays `pending`: look up the transaction to see whether they were charged.
 #### Attach per-request context (`tenant_id`, `user_id`, `request_id`)
 
 Register a closure once in a service provider's `boot()`. The closure
-runs while the live `Request` is still in scope; the returned array
+runs once per request, before your controller; the returned array
 lands in the `meta` column on every history row, and rides queue
 serialisation if you switch the listener to async.
 

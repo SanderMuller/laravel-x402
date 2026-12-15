@@ -131,10 +131,16 @@ reports a `PaymentListenerException`. See [Events](README.md#events).
 A test that relied on the 500 to notice a broken listener now passes. Call
 `Exceptions::fake()` first, and `Exceptions::assertNothingReported()` at the end.
 
-### `RequirePayment` has a new dependency
+### `RequirePayment` has new dependencies
 
 If you build `RequirePayment` by hand, add the new `PendingPaymentStoreContract`
-argument, or use `app(RequirePayment::class)`.
+and `PaymentContextRegistry` arguments, or use `app(RequirePayment::class)`.
+
+### `X402::capturePaymentContext()` runs before your controller
+
+Your closure now runs once for every request to a paid route, also when the
+request has no payment. It ran for the facilitator calls only. This way
+`user_id` is still right when your controller logs the user out.
 
 ### The deprecated `BotDetector` and `FakeFacilitator` are gone
 

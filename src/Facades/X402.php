@@ -98,10 +98,10 @@ final class X402 extends Facade
      * `PaymentSettled` / `PaymentPending` / `PaymentRejected` events at
      * dispatch time.
      *
-     * Runs inside `RequirePayment::handle()` before delegating to the
-     * enforcer; the returned array is carried on the event payload, so
-     * queued listeners receive it in serialised memory without a live
-     * `Request`.
+     * Runs once inside `RequirePayment::handle()`, before the enforcer and
+     * the page, also when the request has no payment; the returned array is
+     * carried on the event payload, so queued listeners receive it in
+     * serialised memory without a live `Request`.
      *
      * **Call this once, from a service provider's `boot()`.** The closure
      * is stored on a process-global singleton; calling

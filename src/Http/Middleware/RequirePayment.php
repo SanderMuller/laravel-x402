@@ -24,6 +24,7 @@ use X402\Laravel\Support\AssetRegistry;
 use X402\Laravel\Support\ConfigReader;
 use X402\Laravel\Support\EnforcementPolicy;
 use X402\Laravel\Support\NetworkRegistry;
+use X402\Laravel\Support\PaymentContextRegistry;
 use X402\Laravel\Support\SchemeMap;
 use X402\Protocol\PaymentRequired;
 use X402\Replay\NonceStoreContract;
@@ -74,6 +75,7 @@ final readonly class RequirePayment
         private NetworkRegistry $networks,
         private BotDetector $botDetector,
         private PendingPaymentStoreContract $pendingPayments,
+        private PaymentContextRegistry $context,
     ) {}
 
     /**
@@ -194,6 +196,9 @@ final readonly class RequirePayment
                 return $isServed;
             },
         );
+
+        // The page can log the user out, and settlement comes after the page.
+        $request->attributes->set('x402_context', $this->context->captureFor($request));
 
         $psrRequest = $this->symfonyToPsr->createRequest($request);
 

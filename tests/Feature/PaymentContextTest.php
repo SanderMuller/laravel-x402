@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use X402\Laravel\Events\PaymentRejected;
@@ -35,6 +37,33 @@ it('PaymentSettled carries challenge, signature, and captured context', function
     Event::assertDispatched(PaymentSettled::class, fn (PaymentSettled $event): bool => $event->challenge instanceof PaymentRequired
         && $event->signature instanceof PaymentSignature
         && $event->context === ['tenant_id' => 't42']);
+});
+
+it('captures the context once, before the page runs', function (): void {
+    Event::fake([PaymentSettled::class]);
+    $captures = 0;
+
+    X402::capturePaymentContext(function (Request $r) use (&$captures): array {
+        ++$captures;
+
+        return ['user' => $r->user()?->getAuthIdentifier()];
+    });
+
+    X402::fake();
+
+    Route::middleware('x402:0.01,USDC,base')->get('/logs-out', function (): string {
+        Auth::logout();
+
+        return 'ok';
+    });
+
+    $this->actingAs(new GenericUser(['id' => 42, 'remember_token' => '']))
+        ->withHeader('PAYMENT-SIGNATURE', paymentHeader())
+        ->get('/logs-out')
+        ->assertOk();
+
+    Event::assertDispatched(PaymentSettled::class, fn (PaymentSettled $event): bool => $event->context === ['user' => 42]);
+    expect($captures)->toBe(1);
 });
 
 it('PaymentRejected carries the challenge + signature even on verify failure', function (): void {
