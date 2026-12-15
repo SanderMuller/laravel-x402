@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 use X402\Laravel\Http\Middleware\RequirePayment;
 use X402\Laravel\Support\AssetEntry;
 use X402\Laravel\Support\AssetRegistry;
+use X402\Laravel\Tests\Stubs\TokenAddress;
 
 it('parses the default asset block as an entry', function (): void {
     $registry = AssetRegistry::fromConfig(resolve(Repository::class));
@@ -124,6 +125,30 @@ it('charges the USDC contract of the network the route uses', function (string $
     'Polygon' => ['polygon', '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359', 'USD Coin'],
     'raw CAIP-2' => ['eip155:42161', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', 'USD Coin'],
 ]);
+
+it('charges another token with its own decimals and domain', function (): void {
+    config()->set('x402.assets.DAI', ['address' => TokenAddress::NOT_USDC, 'decimals' => 18, 'eip712' => ['name' => 'Dai', 'version' => '1']]);
+    Route::middleware('x402:0.01,DAI,base')->get('/offer', fn (): string => 'ok');
+
+    expect(challengeOf($this->get('/offer'))['accepts'][0])->toMatchArray([
+        'amount' => '10000000000000000',
+        'asset' => TokenAddress::NOT_USDC,
+        'extra' => ['name' => 'Dai', 'version' => '1'],
+    ]);
+});
+
+it('recognises USDC in any letter case', function (): void {
+    config()->set('x402.assets.USDC.address', '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913');
+
+    expect(AssetRegistry::fromConfig(resolve(Repository::class))->forNetwork('USDC', 'eip155:84532')->address)->toBe(TokenAddress::BASE_SEPOLIA_USDC);
+});
+
+it('offers the configured timeout', function (): void {
+    config()->set('x402.max_timeout_seconds', 300);
+    Route::middleware('x402:0.01')->get('/offer', fn (): string => 'ok');
+
+    expect(challengeOf($this->get('/offer'))['accepts'][0])->toMatchArray(['maxTimeoutSeconds' => 300]);
+});
 
 it('keeps an asset as configured when it is not USDC of another network', function (string $address, string $network): void {
     config()->set('x402.assets.USDC', [

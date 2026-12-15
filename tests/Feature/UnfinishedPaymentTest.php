@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Nyholm\Psr7\Response;
@@ -67,6 +68,33 @@ it('answers 202 while a settlement is pending and serves the content when it con
         ->assertAccepted()
         ->assertJson(['status' => 'pending', 'transaction' => '0xslow']);
     $this->get('/premium', $payment)->assertOk()->assertSee('paid content');
+});
+
+it('answers 202 for as long as the settlement is pending', function (): void {
+    Event::fake([PaymentPending::class]);
+    $this->facilitatorHttp->settleAnswers = array_map(settlementPending(...), range(1, 6));
+    $payment = ['PAYMENT-SIGNATURE' => paymentHeader()];
+
+    $this->get('/premium', $payment)->assertAccepted();
+    $this->get('/premium', $payment)->assertAccepted();
+    $this->get('/premium', $payment)->assertAccepted();
+    Event::assertDispatchedTimes(PaymentPending::class, 3);
+
+    $this->get('/premium', $payment)->assertOk()->assertSee('paid content');
+});
+
+it('remembers payments in the configured cache store', function (): void {
+    config()->set('cache.stores.payments', ['driver' => 'array']);
+    config()->set('x402.replay.cache_store', 'payments');
+
+    $this->facilitatorHttp->settleAnswers = [new Response(503)];
+    $payment = ['PAYMENT-SIGNATURE' => paymentHeader()];
+
+    $this->get('/premium', $payment)->assertServerError();
+    Cache::flush();
+    $this->get('/premium', $payment)->assertOk();
+    Cache::flush();
+    $this->get('/premium', $payment)->assertBadRequest();
 });
 
 it('does not let a pending payment buy another page with the same path', function (string $paidFor, string $other): void {

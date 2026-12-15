@@ -11,7 +11,6 @@ use X402\Facilitator\FacilitatorClient;
 use X402\Laravel\Facades\X402;
 use X402\Laravel\Http\Middleware\RequirePayment;
 use X402\Laravel\Tests\Stubs\StubFacilitator;
-use X402\Replay\NonceStoreContract;
 use X402\Server\PaymentResponseCache;
 
 it('registers the x402.cache middleware alias', function (): void {
@@ -93,29 +92,15 @@ it('does not cache 402 responses', function (): void {
     $first = $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/rejected');
     expect($first->getStatusCode())->toBe(402);
 
-    // After verify failure, switch to a passing facilitator. If 402 had
-    // been cached, the second call would still 402; instead the cache
-    // misses and the new facilitator runs.
-    $this->app->instance(FacilitatorClient::class, new StubFacilitator(verifyOk: true));
-
-    $second = $this->withHeader('PAYMENT-SIGNATURE', paymentHeader())->get('/rejected');
-    expect($second->getStatusCode())->toBe(200);
+    // A cached answer would be the same 402. The payment now reaches the
+    // enforcer again, which refuses a payment that it has seen.
+    $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/rejected')->assertBadRequest();
 });
 
 it('passes through unaffected when the route has no payment header', function (): void {
     Route::middleware('x402.cache')->get('/free', fn (): string => 'open');
 
     expect($this->get('/free')->getStatusCode())->toBe(200);
-});
-
-it('uses the configured cache_store when set', function (): void {
-    config()->set('x402.response_cache.cache_store', 'array');
-
-    // Re-resolve so the binding picks up the new config.
-    $this->app->forgetInstance(PaymentResponseCache::class);
-    $cache = $this->app->make(PaymentResponseCache::class);
-
-    expect($cache)->toBeInstanceOf(PaymentResponseCache::class);
 });
 
 it('gives a charged buyer the page and logs an error when the cache write fails', function (): void {
@@ -177,15 +162,15 @@ it('unnamed routes fall back to the URI path for cache scoping', function (): vo
         ->toHaveCount(1);
 });
 
-it('keeps the response-cache TTL independent of the nonce TTL', function (): void {
-    // Sanity check: the binding pulls TTL from x402.response_cache.ttl,
-    // so a config override is honoured rather than being silently shared
-    // with the replay store's TTL.
-    config()->set('x402.response_cache.ttl', 7200);
+it('replays a response until the configured TTL ends', function (): void {
+    config()->set('x402.response_cache.ttl', 30);
+    X402::fake();
+    Route::get('/report', fn (): string => 'paid content')->middleware(['x402.cache', 'x402:0.01']);
+    $payment = ['PAYMENT-SIGNATURE' => paymentHeader()];
 
-    $this->app->forgetInstance(PaymentResponseCache::class);
-    $cache = $this->app->make(PaymentResponseCache::class);
-
-    expect($cache)->toBeInstanceOf(PaymentResponseCache::class)
-        ->and($this->app->make(NonceStoreContract::class))->not->toBe($cache);
+    $this->get('/report', $payment)->assertOk();
+    $this->travel(29)->seconds();
+    $this->get('/report', $payment)->assertOk();
+    $this->travel(2)->seconds();
+    $this->get('/report', $payment)->assertBadRequest();
 });

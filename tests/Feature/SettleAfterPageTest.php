@@ -33,23 +33,36 @@ it('does not charge for a page that fails', function (Closure $page, int $status
     'not found' => [fn () => abort(404), 404],
     'broken' => [fn () => throw new RuntimeException('page is broken'), 500],
     'an error answer' => [fn () => response('no stock', 409), 409],
+    'the lowest error status' => [fn () => response('bad input', 400), 400],
     // Without `Accept: application/json`, Laravel redirects instead of answering 422 or 401.
     'invalid input' => [fn (Request $request) => $request->validate(['size' => ['required']]), 302],
     'not logged in' => [fn () => throw new AuthenticationException(), 302],
 ]);
 
-it('charges for a redirect that the page chose', function (Closure $page): void {
-    Route::post('/premium', $page)->middleware('x402:0.01');
+it('charges for a redirect that the page chose', function (): void {
+    Route::post('/premium', fn (): RedirectResponse => redirect('https://cdn.test/signed'))->middleware('x402:0.01');
 
     $this->post('/premium', [], ['PAYMENT-SIGNATURE' => paymentHeader()])
         ->assertRedirect('https://cdn.test/signed')
         ->assertHeader('PAYMENT-RESPONSE');
 
     expect(($this->facilitatorPaths)())->toBe(['verify', 'settle']);
-})->with([
-    'returned' => [fn (): RedirectResponse => redirect('https://cdn.test/signed')],
-    'thrown' => [fn () => throw new HttpResponseException(redirect('https://cdn.test/signed'))],
-]);
+});
+
+it('charges for a redirect that a later middleware throws', function (): void {
+    // The router keeps this exception on the response, as it does for a failure.
+    $this->app->instance('cdn', new class {
+        public function handle(): never
+        {
+            throw new HttpResponseException(redirect('https://cdn.test/signed'));
+        }
+    });
+    Route::post('/premium', fn (): string => 'unused')->middleware(['x402:0.01', 'cdn']);
+
+    $this->post('/premium', [], ['PAYMENT-SIGNATURE' => paymentHeader()])
+        ->assertRedirect('https://cdn.test/signed')
+        ->assertHeader('PAYMENT-RESPONSE');
+});
 
 it('does not load a paid file into memory', function (Closure $page): void {
     $size = 32 * 1024 * 1024;

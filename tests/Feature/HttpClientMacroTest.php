@@ -8,8 +8,10 @@ use Illuminate\Support\Facades\Http;
 use X402\Client\PrivateKeyWallet;
 use X402\Client\SpendingLimits;
 use X402\Exceptions\NoPayableOfferException;
+use X402\Laravel\Client\WalletResolver;
 use X402\Laravel\Events\OutboundPaymentSent;
 use X402\Laravel\Tests\Stubs\TokenAddress;
+use X402\Laravel\X402ServiceProvider;
 use X402\Protocol\PaymentRequired;
 use X402\Schemes\Evm\Eip712Hasher;
 use X402\Schemes\Evm\SignatureVerifier;
@@ -49,7 +51,7 @@ function v1Offer(array $overrides = []): array
  *
  * @param  array<string, mixed>  $offer
  */
-function payOffer(array $offer, int $serverVersion): Request
+function payOffer(array $offer, int $serverVersion, ?string $privateKey = null): Request
 {
     $challenge = ['x402Version' => $serverVersion, 'error' => 'Payment required.', 'accepts' => [$offer]];
 
@@ -62,7 +64,7 @@ function payOffer(array $offer, int $serverVersion): Request
         ->push(['ok' => true]),
     ]);
 
-    expect(Http::withX402()->get('https://api.example.com/data')->status())->toBe(200);
+    expect(Http::withX402($privateKey)->get('https://api.example.com/data')->status())->toBe(200);
 
     $paid = Http::recorded()->last() ?? throw new LogicException('No request was sent.');
 
@@ -174,6 +176,66 @@ it('sends no payment above the configured maximum', function (array $config, str
     'own maximum' => [['x402.spending_limits.max_usd' => '0.005'], '10000', '5000'],
 ]);
 
+it('pays only in USDC on the shipped config', function (): void {
+    expect(fn (): Request => payOffer(v2Offer(['asset' => TokenAddress::NOT_USDC]), 2))
+        ->toThrow(NoPayableOfferException::class);
+
+    Http::assertSentCount(1);
+});
+
+it('pays from the key in the call', function (): void {
+    $key = '0x' . str_repeat('2', 64);
+
+    $envelope = paymentEnvelope(payOffer(v2Offer(), 2, $key), 'PAYMENT-SIGNATURE');
+
+    expect($envelope['payload']['authorization']['from'])->toBe(new PrivateKeyWallet($key)->address());
+});
+
+it('keeps the limits for a key in the call', function (): void {
+    payOffer(v2Offer(['amount' => '1000001']), 2, '0x' . str_repeat('2', 64));
+})->throws(NoPayableOfferException::class);
+
+it('passes the context to the wallet resolver and the event', function (): void {
+    Event::fake([OutboundPaymentSent::class]);
+    $wallet = new PrivateKeyWallet('0x' . str_repeat('3', 64));
+    $this->mock(WalletResolver::class)->expects('resolve')->with('acme')->andReturn($wallet);
+    Http::fakeSequence()
+        ->push('', 402, ['PAYMENT-REQUIRED' => base64_encode(json_encode(['x402Version' => 2, 'accepts' => [v2Offer()]], JSON_THROW_ON_ERROR))])
+        ->push('ok');
+
+    Http::withX402(context: 'acme')->get('https://api.example.com/data');
+
+    Event::assertDispatched(OutboundPaymentSent::class, fn (OutboundPaymentSent $event): bool => get_object_vars($event) === [
+        'url' => 'https://api.example.com/data',
+        'amount' => '10000',
+        'asset' => TokenAddress::BASE_SEPOLIA_USDC,
+        'network' => 'eip155:84532',
+        'payTo' => '0x000000000000000000000000000000000000beef',
+        'context' => 'acme',
+    ]);
+});
+
+it('sends the paid request with the same method and body', function (): void {
+    Http::fakeSequence()
+        ->push('', 402, ['PAYMENT-REQUIRED' => base64_encode(json_encode(['x402Version' => 2, 'accepts' => [v2Offer()]], JSON_THROW_ON_ERROR))])
+        ->push('ok');
+
+    Http::withX402()->post('https://api.example.com/data', ['size' => 'large']);
+
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('PAYMENT-SIGNATURE')
+        && $request->method() === 'POST'
+        && $request->data() === ['size' => 'large']);
+});
+
+it('signs a new payment for every retry', function (): void {
+    Event::fake([OutboundPaymentSent::class]);
+    $challenge = ['PAYMENT-REQUIRED' => base64_encode(json_encode(['x402Version' => 2, 'accepts' => [v2Offer()]], JSON_THROW_ON_ERROR))];
+    Http::fakeSequence()->push('', 402, $challenge)->push('', 500)->push('', 402, $challenge)->push('ok');
+
+    expect(Http::withX402()->retry(2, 0)->get('https://api.example.com/data')->body())->toBe('ok');
+    Event::assertDispatchedTimes(OutboundPaymentSent::class, 2);
+});
+
 it('reports the offer it paid when it skips one', function (): void {
     Event::fake([OutboundPaymentSent::class]);
     $offers = [v2Offer(['amount' => '5000000']), v2Offer(['amount' => '20000'])];
@@ -226,15 +288,41 @@ it('reads the spending limits from config', function (array $config, string $amo
     'keeps the $1 maximum when max_usd is missing' => [[], '1000001', TokenAddress::BASE_SEPOLIA_USDC, false],
     'max_usd raises the maximum' => [['max_usd' => '5'], '5000000', TokenAddress::BASE_SEPOLIA_USDC, true],
     'max_usd may be a number' => [['max_usd' => 0.25], '250001', TokenAddress::BASE_SEPOLIA_USDC, false],
+    'max_usd keeps the $1 maximum when it is a list' => [['max_usd' => ['5']], '1000001', TokenAddress::BASE_SEPOLIA_USDC, false],
     'max_usd null removes the maximum' => [['max_usd' => null], '99000000', TokenAddress::BASE_SEPOLIA_USDC, true],
     'networks allows a listed network' => [['networks' => ['base-sepolia']], '10000', TokenAddress::BASE_SEPOLIA_USDC, true],
     'networks refuses any other network' => [['networks' => ['base']], '10000', TokenAddress::BASE_SEPOLIA_USDC, false],
+    'networks refuses every network when the list is empty' => [['networks' => []], '10000', TokenAddress::BASE_SEPOLIA_USDC, false],
+    'networks refuses every network when no entry is a name' => [['networks' => [84532]], '10000', TokenAddress::BASE_SEPOLIA_USDC, false],
+    'networks refuses every network when it is not a list' => [['networks' => false], '10000', TokenAddress::BASE_SEPOLIA_USDC, false],
     'networks may be a single name' => [['networks' => 'base'], '10000', TokenAddress::BASE_SEPOLIA_USDC, false],
     'an unlisted token is refused' => [[], '10000', TokenAddress::NOT_USDC, false],
     'tokens allows a token up to its maximum' => [['tokens' => ['base-sepolia' => [TokenAddress::NOT_USDC => 10000]]], '10000', TokenAddress::NOT_USDC, true],
     'tokens refuses more than that maximum' => [['tokens' => ['base-sepolia' => [TokenAddress::NOT_USDC => '9999']]], '10000', TokenAddress::NOT_USDC, false],
     'any_token allows every token' => [['any_token' => true], '10000', TokenAddress::NOT_USDC, true],
+    'any_token must be true' => [['any_token' => 'no'], '10000', TokenAddress::NOT_USDC, false],
 ]);
+
+it('refuses a token maximum that is not an amount', function (mixed $maximum): void {
+    config()->set('x402.spending_limits.tokens', ['base-sepolia' => [TokenAddress::NOT_USDC => $maximum]]);
+
+    Http::withX402();
+})->with([null, 1.5, true])->throws(InvalidArgumentException::class);
+
+it('reads X402_MAX_USD with a published config that has no spending limits yet', function (): void {
+    $published = config()->array('x402');
+    unset($published['spending_limits']);
+    config()->set('x402', $published);
+
+    try {
+        $_ENV['X402_MAX_USD'] = '5';
+        new X402ServiceProvider(app())->register();
+    } finally {
+        unset($_ENV['X402_MAX_USD']);
+    }
+
+    expect(config('x402.spending_limits.max_usd'))->toBe('5');
+});
 
 it('refuses a max_usd that is not an amount', function (): void {
     config()->set('x402.spending_limits.max_usd', '');

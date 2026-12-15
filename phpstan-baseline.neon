@@ -3,7 +3,7 @@ parameters:
 		-
 			rawMessage: 'Calling toBeInstanceOf() on Expectation<X402\Server\PaymentResponseCache>; assertion is redundant.'
 			identifier: pest.expectation.redundant
-			count: 3
+			count: 1
 			path: tests/Feature/CachePaymentResponseTest.php
 
 		-
