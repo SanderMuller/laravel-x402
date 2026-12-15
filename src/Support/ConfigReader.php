@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace X402\Laravel\Support;
 
 use Illuminate\Contracts\Config\Repository;
+use X402\Client\SpendingLimits;
 use X402\Protocol\Version;
 
 /**
@@ -77,6 +78,31 @@ final class ConfigReader
     public static function protocolVersion(Repository $config): Version
     {
         return Version::from(self::string($config, 'x402.version', Version::V2->value));
+    }
+
+    /**
+     * What `Http::withX402()` may pay. A wrong value must never widen the
+     * limits: it throws, or it allows less.
+     */
+    public static function spendingLimits(Repository $config): SpendingLimits
+    {
+        $maxUsd = $config->get('x402.spending_limits.max_usd', SpendingLimits::DEFAULT_MAX_USD);
+        $networks = $config->get('x402.spending_limits.networks');
+
+        $tokens = [];
+
+        foreach (self::array($config, 'x402.spending_limits.tokens') as $network => $maximums) {
+            foreach (is_array($maximums) ? $maximums : [] as $token => $maximum) {
+                $tokens[$network][(string) $token] = is_int($maximum) || is_string($maximum) ? (string) $maximum : '';
+            }
+        }
+
+        return new SpendingLimits(
+            maxUsd: $maxUsd === null ? null : self::string($config, 'x402.spending_limits.max_usd', SpendingLimits::DEFAULT_MAX_USD),
+            networks: $networks === null ? null : array_values(array_filter((array) $networks, is_string(...))),
+            tokens: $tokens,
+            anyToken: $config->get('x402.spending_limits.any_token') === true,
+        );
     }
 
     /**

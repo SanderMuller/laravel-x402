@@ -161,6 +161,32 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Spending limits
+    |--------------------------------------------------------------------------
+    |
+    | What Http::withX402() may pay. The upstream server picks the price, the
+    | token and the network. If no offer is within these limits, the call
+    | throws NoPayableOfferException and nothing is signed. The limits are per
+    | payment: they do not cap the total.
+    |
+    | - "max_usd": the most to pay in USDC, in dollars. null = no maximum.
+    | - "networks": names or CAIP-2 identifiers, such as ['base']. null =
+    |   every EVM network.
+    | - "tokens": tokens to pay with besides USDC, each with its maximum in
+    |   the token's smallest unit: ['base' => ['0xToken' => '5000000']].
+    | - "any_token": also pay with tokens that are not listed. They have no
+    |   maximum.
+    */
+
+    'spending_limits' => [
+        'max_usd' => env('X402_MAX_USD', '1'),
+        'networks' => null,
+        'tokens' => [],
+        'any_token' => false,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Replay store
     |--------------------------------------------------------------------------
     |

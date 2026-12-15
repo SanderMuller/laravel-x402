@@ -28,6 +28,7 @@ use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use X402\Client\AwsKmsWallet;
 use X402\Client\PrivateKeyWallet;
+use X402\Client\SpendingLimits;
 use X402\Client\Wallet;
 use X402\Facilitator\CoinbaseFacilitator;
 use X402\Facilitator\FacilitatorClient;
@@ -264,6 +265,7 @@ final class X402ServiceProvider extends ServiceProvider
         });
 
         $this->app->bind(WalletResolver::class, ConfiguredWalletResolver::class);
+        $this->app->bind(SpendingLimits::class, static fn (Application $app): SpendingLimits => ConfigReader::spendingLimits($app->make(Repository::class)));
     }
 
     private function resolvePrivateKeyWallet(Repository $config): PrivateKeyWallet

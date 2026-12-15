@@ -268,6 +268,25 @@ upstream 402 the macro signs a fresh authorization, retries with the
 payment header, and returns the second response. It follows the protocol
 version of the upstream server: `PAYMENT-SIGNATURE` on v2, `X-PAYMENT` on v1.
 
+The upstream server picks the price, so the macro has spending limits. By
+default it pays at most **$1 per payment**, in USDC only. It pays the first
+offer within the limits. If there is none, it throws
+`X402\Exceptions\NoPayableOfferException` and signs nothing. Change the limits
+with `X402_MAX_USD` or in the config:
+
+```php
+// config/x402.php
+'spending_limits' => [
+    'max_usd' => env('X402_MAX_USD', '1'),            // per payment, null = no maximum
+    'networks' => ['base'],                           // null = every EVM network
+    'tokens' => ['base' => ['0xToken' => '5000000']], // other tokens, in their smallest unit
+    'any_token' => false,
+],
+```
+
+The limits are per payment: they do not cap the total. A call pays once. If the
+server redirects after the payment and asks for another one, you get that 402.
+
 > [!IMPORTANT]
 > Every call signs a new payment, and so does every attempt of `->retry()`. A
 > 202 means the upstream server is still waiting for your payment to confirm,
@@ -734,6 +753,7 @@ The most-set keys (see `config/x402.php` for the full reference):
 | `wallet.kms.provider` | `X402_WALLET_KMS_PROVIDER` | — (`aws`; required when `driver=kms`) |
 | `wallet.kms.aws.region` | `X402_WALLET_AWS_REGION` | — |
 | `wallet.kms.aws.key_id` | `X402_WALLET_AWS_KEY_ID` | — |
+| `spending_limits.max_usd` | `X402_MAX_USD` | `1` — the most `Http::withX402()` pays per payment, in USDC |
 | `replay.cache_store` | `X402_REPLAY_CACHE` | default cache store (used and unfinished payments) |
 | `response_cache.cache_store` | `X402_RESPONSE_CACHE_STORE` | default cache store (used by the `x402.cache` middleware) |
 | `response_cache.ttl` | `X402_RESPONSE_CACHE_TTL` | `3600` (seconds) |

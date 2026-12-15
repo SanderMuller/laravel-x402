@@ -92,6 +92,23 @@ facilitator client cannot settle.
 - Offers that name the network by slug, or that leave out `extra.name`, now get
   a valid signature.
 
+### `Http::withX402()` has spending limits
+
+It now pays at most $1 per payment, and only in USDC. It pays the first offer
+within the limits that it can sign, instead of always the first offer. If there
+is none, it throws `X402\Exceptions\NoPayableOfferException` (an
+`X402Exception`) before signing.
+
+If you pay more than $1 per call, raise the maximum. This also works with a
+published config that has no `spending_limits` yet:
+
+```dotenv
+X402_MAX_USD=5
+```
+
+If you pay in another token, or want to restrict the networks, add the
+`spending_limits` block from the shipped `config/x402.php` to your config.
+
 ### Buyers can finish a payment
 
 - A pending settlement now gets a 202 with the transaction. It got a 402, which
