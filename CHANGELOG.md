@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.8.1 - 2026-12-15
+
+<!-- verified-sha: 55a8a6e367ce23bf28bba17c5ef809085c44a0dd -->
+
+## Changed
+
+- `EloquentPriceTable::challengesFor()` throws a `LogicException` for any other resource. It returned an empty list.
+
+## Fixed
+
+- Fixed paid pages served without payment when the client writes the URL in another way. A request for `/premium/` or `/index.php/premium` got the content of `/premium` for free. Affects 0.1.0–0.8.0: all routes behind `x402`, and routes behind `x402.bots` for the clients it charges.
+
+  Apps in a subfolder, or behind a trusted proxy that sends `X-Forwarded-Prefix`, served every paid page for free, also on its normal URL. These pages now answer 402 until the client pays. See the [security advisories](https://github.com/SanderMuller/laravel-x402/security/advisories).
+
+**Full changelog:** https://github.com/SanderMuller/laravel-x402/compare/0.8.0...0.8.1
+
 ## 0.8.0 - 2026-09-19
 
 <!-- verified-sha: 06dfb146068185616ea79fa42e9949cadd2e2216 -->
