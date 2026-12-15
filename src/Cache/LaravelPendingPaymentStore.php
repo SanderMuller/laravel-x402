@@ -37,7 +37,7 @@ final readonly class LaravelPendingPaymentStore implements PendingPaymentStoreCo
     {
         $key = $this->prefix . $key;
 
-        // True for almost every payment, so do not lock for it.
+        // Almost no payment is unfinished, so do not lock for it.
         if ($this->cache->get($key) === null) {
             return null;
         }
@@ -48,18 +48,10 @@ final readonly class LaravelPendingPaymentStore implements PendingPaymentStoreCo
             return $this->pull($key);
         }
 
-        $lock = $store->lock($key . ':lock', self::LOCK_SECONDS);
+        // False when another request is taking this payment right now.
+        $state = $store->lock($key . ':lock', self::LOCK_SECONDS)->get(fn (): ?string => $this->pull($key));
 
-        // Another request is taking this payment right now.
-        if ($lock->get() !== true) {
-            return null;
-        }
-
-        try {
-            return $this->pull($key);
-        } finally {
-            $lock->release();
-        }
+        return is_string($state) ? $state : null;
     }
 
     private function pull(string $key): ?string

@@ -153,9 +153,7 @@ final readonly class RequirePayment
 
         // The price table and the enforcer get this same string. Do not derive
         // it twice: one page has many spellings (`/a`, `/a/`, `/index.php/a`),
-        // and the enforcer serves a resource without a price for free.
-        // The full URL, because an unfinished payment is bound to it: another
-        // host or query can have another price.
+        // and the price table throws on any other one.
         $resource = $request->fullUrl();
 
         /** @var array<string, mixed> $routeParameters */
@@ -170,14 +168,7 @@ final readonly class RequirePayment
 
         $facilitator = $this->facilitators->resolve($request);
 
-        $isServed = false;
-        $page = static function (Request $request) use ($next, &$isServed): Response {
-            /** @var Response $response */
-            $response = $next($request);
-            $isServed = self::isServed($response);
-
-            return $response;
-        };
+        $handler = new PsrInnerHandler($next, $request, $this->symfonyToPsr);
 
         $enforcer = new PaymentEnforcer(
             priceTable: $priceTable,
@@ -192,17 +183,13 @@ final readonly class RequirePayment
             // core shouldEnforce slot stays at its null default.
             logger: $this->logger,
             pendingPayments: $this->pendingPayments,
-            shouldSettle: static function () use (&$isServed): bool {
-                return $isServed;
-            },
+            shouldSettle: static fn (): bool => $handler->page instanceof Response && self::isServed($handler->page),
         );
 
         // The page can log the user out, and settlement comes after the page.
         $request->attributes->set('x402_context', $this->context->captureFor($request));
 
         $psrRequest = $this->symfonyToPsr->createRequest($request);
-
-        $handler = new PsrInnerHandler($page, $request, $this->symfonyToPsr);
 
         $psrResponse = $enforcer->process($psrRequest, $handler);
 

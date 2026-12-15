@@ -23,42 +23,30 @@ use X402\Protocol\PaymentSignature;
  * upsert logic that would otherwise duplicate.
  *
  * A buyer can send an unfinished payment again, so one nonce can get several
- * events, and queued ones can arrive out of order. A row never goes back to
- * a state that says less about whether the buyer was charged.
+ * events, and queued ones can arrive out of order. A settled row never
+ * changes, and a pending row becomes rejected only when its own transaction
+ * failed.
  *
- * Async webhook path (see `inbound-async-settlement-webhook.md`) is
- * explicitly skipped: when the event arrives without a `challenge`
- * or `signature`, the writer returns early — webhook adopters wire
- * their own listener with row-lookup-by-nonce semantics.
+ * Async webhook path is explicitly skipped: when the event arrives
+ * without a `challenge` or `signature`, the writer returns early — webhook
+ * adopters wire their own listener with row-lookup-by-nonce semantics.
  */
 trait RecordsPayments
 {
     protected function recordSettled(PaymentSettled $event): void
     {
-        if (! $event->challenge instanceof PaymentRequired || ! $event->signature instanceof PaymentSignature) {
-            return;
-        }
-
-        $identity = PaymentIdentity::fromSignature($event->signature, $event->result);
-
-        $this->upsert($identity, [
-            'status' => Payment::STATUS_SETTLED,
-            'resource' => mb_substr($event->resource, 0, 2048),
-            'payer' => $identity->from,
-            'pay_to' => $event->challenge->payTo,
-            'amount' => $event->result->amount ?? $event->challenge->amount,
-            'asset' => $event->challenge->asset,
-            'network' => $event->result->network !== '' ? $event->result->network : $event->challenge->network,
-            'transaction' => $identity->transaction,
-            'nonce' => $identity->nonce,
-            'reason' => null,
-            'extensions' => $event->result->extensions ?? [],
-            'meta' => $event->context,
-            'settled_at' => Date::now(),
-        ], static fn (): bool => true);
+        $this->recordSettlement($event, Payment::STATUS_SETTLED, static fn (): bool => true);
     }
 
     protected function recordPending(PaymentPending $event): void
+    {
+        $this->recordSettlement($event, Payment::STATUS_PENDING, static fn (Payment $row): bool => $row->status !== Payment::STATUS_SETTLED);
+    }
+
+    /**
+     * @param  Closure(Payment): bool  $mayReplace
+     */
+    private function recordSettlement(PaymentSettled|PaymentPending $event, string $status, Closure $mayReplace): void
     {
         if (! $event->challenge instanceof PaymentRequired || ! $event->signature instanceof PaymentSignature) {
             return;
@@ -67,7 +55,7 @@ trait RecordsPayments
         $identity = PaymentIdentity::fromSignature($event->signature, $event->result);
 
         $this->upsert($identity, [
-            'status' => Payment::STATUS_PENDING,
+            'status' => $status,
             'resource' => mb_substr($event->resource, 0, 2048),
             'payer' => $identity->from,
             'pay_to' => $event->challenge->payTo,
@@ -79,8 +67,8 @@ trait RecordsPayments
             'reason' => null,
             'extensions' => $event->result->extensions ?? [],
             'meta' => $event->context,
-            'settled_at' => null,
-        ], static fn (Payment $row): bool => $row->status !== Payment::STATUS_SETTLED);
+            'settled_at' => $status === Payment::STATUS_SETTLED ? Date::now() : null,
+        ], $mayReplace);
     }
 
     protected function recordRejected(PaymentRejected $event): void
@@ -123,11 +111,7 @@ trait RecordsPayments
      * Idempotent upsert. One nonce is one payment, so its row wins: it can
      * exist without a transaction, or with another one. Without such a row,
      * the identity's key decides. Nonces are public and only unique per payer,
-     * so a row of another payer is never replaced.
-     *
-     * A row with neither falls through to plain insert — accepted because
-     * such rows can only originate from a facilitator dropping both
-     * fields, which is operator-investigation territory.
+     * so this throws when the row belongs to another payer.
      *
      * @param  array<string, mixed>  $attributes
      * @param  Closure(Payment): bool  $mayReplace  Whether the attributes may replace an existing row.
@@ -150,7 +134,6 @@ trait RecordsPayments
         }
 
         $row->getConnection()->transaction(static function () use ($row, $attributes, $mayReplace): void {
-            // Another queue worker can have changed the row since it was read.
             $current = Payment::lockForUpdate()->findOrFail($row->id);
 
             if ($mayReplace($current)) {

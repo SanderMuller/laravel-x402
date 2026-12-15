@@ -32,6 +32,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 final class PsrInnerHandler implements RequestHandlerInterface
 {
+    public private(set) ?Response $page = null;
+
     /** The body of a page that answered with a file or a stream. */
     private ?StreamInterface $streamedBody = null;
 
@@ -51,6 +53,7 @@ final class PsrInnerHandler implements RequestHandlerInterface
 
         /** @var Response $symfonyResponse */
         $symfonyResponse = ($this->next)($this->original);
+        $this->page = $symfonyResponse;
 
         $response = $this->symfonyToPsr->createResponse($symfonyResponse);
 

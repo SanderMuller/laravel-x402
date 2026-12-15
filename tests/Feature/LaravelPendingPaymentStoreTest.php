@@ -45,6 +45,14 @@ it('gives a payment to one of two requests that arrive together', function (int 
 
             return $value;
         }
+
+        // The database driver does not tell whether the entry still existed.
+        public function forget(mixed $key): bool
+        {
+            parent::forget($key);
+
+            return true;
+        }
     };
 
     $store = new LaravelPendingPaymentStore(new Repository($cache));
