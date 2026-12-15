@@ -11,15 +11,20 @@ use X402\Laravel\Events\PaymentSettled;
 
 /**
  * Queued counterpart to {@see RecordPayment}. Picked at boot when
- * `config('x402.history.queue')` resolves to a non-empty queue name —
- * the queue name is set on the public `$queue` property from the same
- * config knob.
+ * `config('x402.history.queue')` resolves to a non-empty queue name.
  */
 final class RecordPaymentQueued implements ShouldQueue
 {
     use RecordsPayments;
 
-    public function __construct(public string $queue) {}
+    /**
+     * Not a property that a constructor sets: Laravel reads the queue from an
+     * instance that it makes without the constructor.
+     */
+    public function viaQueue(): string
+    {
+        return config()->string('x402.history.queue');
+    }
 
     public function handleSettled(PaymentSettled $event): void
     {

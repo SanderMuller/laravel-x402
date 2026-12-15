@@ -382,10 +382,6 @@ final class X402ServiceProvider extends ServiceProvider
         $queue = ConfigReader::stringOrNull($config, 'x402.history.queue');
         $listenerClass = $queue !== null && $queue !== '' ? RecordPaymentQueued::class : RecordPayment::class;
 
-        if ($listenerClass === RecordPaymentQueued::class) {
-            $this->app->bind(RecordPaymentQueued::class, fn (): RecordPaymentQueued => new RecordPaymentQueued((string) $queue));
-        }
-
         $events = $this->app->make(Dispatcher::class);
         $events->listen(PaymentSettled::class, [$listenerClass, 'handleSettled']);
         $events->listen(PaymentPending::class, [$listenerClass, 'handlePending']);

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use X402\Facilitator\SettleResult;
@@ -16,6 +18,7 @@ use X402\Laravel\Facades\X402;
 use X402\Laravel\Listeners\RecordPayment;
 use X402\Laravel\Listeners\RecordPaymentQueued;
 use X402\Laravel\Models\Payment;
+use X402\Laravel\X402ServiceProvider;
 use X402\Protocol\PaymentRequired;
 use X402\Protocol\PaymentSignature;
 
@@ -224,10 +227,38 @@ it('keeps a row that settles while an older event is being written', function ()
     expect(Payment::query()->sole()->status)->toBe('settled');
 });
 
-it('queued listener variant carries the configured queue name', function (): void {
-    $listener = new RecordPaymentQueued('payments-low');
+it('records a pending payment after a facilitator error, and then its settlement', function (): void {
+    $payment = [
+        'resource' => 'https://example.test/premium',
+        'challenge' => recordPaymentChallenge(),
+        'signature' => recordPaymentSignature('0x' . str_repeat('b', 64), from: '0xabcdef'),
+    ];
+    event(new PaymentRejected(...$payment, reason: 'settle-error: timeout'));
 
-    expect($listener->queue)->toBe('payments-low');
+    // A facilitator can write the buyer's address in other letter case.
+    event(new PaymentPending(...$payment, result: SettleResult::pending(tracker: '0xslow', network: 'eip155:8453', payer: '0xABCDEF', transaction: '0xslow')));
+    expect(Payment::query()->sole())
+        ->status->toBe('pending')
+        ->transaction->toBe('0xslow')
+        ->reason->toBeNull();
+
+    event(new PaymentSettled(...$payment, result: new SettleResult(success: true, transaction: '0xslow', network: 'eip155:8453', payer: '0xABCDEF')));
+    expect(Payment::query()->sole()->status)->toBe('settled');
+});
+
+it('writes the history on the configured queue', function (): void {
+    Queue::fake();
+    config()->set('x402.history.queue', 'payments-low');
+    new X402ServiceProvider(app())->boot();
+
+    event(new PaymentSettled(
+        result: new SettleResult(success: true, transaction: '0xtxhash', network: 'eip155:8453', payer: '0xpayer'),
+        resource: 'https://example.test/premium',
+        challenge: recordPaymentChallenge(),
+        signature: recordPaymentSignature('0x' . str_repeat('d', 64)),
+    ));
+
+    Queue::assertPushedOn('payments-low', CallQueuedListener::class, fn (CallQueuedListener $job): bool => $job->class === RecordPaymentQueued::class);
 });
 
 it('full request flow — settle through middleware writes a payment row', function (): void {
