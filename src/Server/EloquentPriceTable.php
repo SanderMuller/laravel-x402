@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace X402\Laravel\Server;
 
 use Closure;
+use LogicException;
 use X402\Laravel\Contracts\Priceable;
 use X402\Protocol\PaymentRequired;
 use X402\Server\PriceTable;
@@ -34,10 +35,14 @@ final readonly class EloquentPriceTable implements PriceTable
         private string $fallbackAmount,
     ) {}
 
+    /**
+     * @return list<PaymentRequired>
+     */
     public function challengesFor(string $resource): array
     {
         if ($resource !== $this->expectedResource) {
-            return [];
+            // An empty list means "free", and this request has a price.
+            throw new LogicException(sprintf('No price for "%s": this price table is for "%s".', $resource, $this->expectedResource));
         }
 
         return [($this->challengeBuilder)($this->resolveAmount())];

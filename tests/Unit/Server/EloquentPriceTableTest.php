@@ -17,7 +17,7 @@ function challenge(string $amount): PaymentRequired
     );
 }
 
-it('returns no challenges for an unrelated resource', function (): void {
+it('refuses another resource instead of making it free', function (): void {
     $table = new EloquentPriceTable(
         routeParameters: [],
         expectedResource: '/articles/42',
@@ -25,9 +25,8 @@ it('returns no challenges for an unrelated resource', function (): void {
         fallbackAmount: '0.01',
     );
 
-    expect($table->challengesFor('/other/path'))
-        ->toBeEmpty();
-});
+    $table->challengesFor('/other/path');
+})->throws(LogicException::class);
 
 it('returns the fallback amount when no parameter is Priceable', function (): void {
     $table = new EloquentPriceTable(

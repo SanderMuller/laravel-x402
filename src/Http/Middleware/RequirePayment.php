@@ -8,7 +8,6 @@ use Closure;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Http\Request;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
@@ -144,9 +143,9 @@ final readonly class RequirePayment
             return $response;
         }
 
-        // PSR-7's UriInterface::getPath() always returns a leading slash; Laravel's
-        // Request::path() strips it. Normalise here so the price-table lookup
-        // matches the resourceResolver's PSR-derived key.
+        // The price table and the enforcer get this same string. Do not derive
+        // it twice: one page has many spellings (`/a`, `/a/`, `/index.php/a`),
+        // and the enforcer serves a resource without a price for free.
         $resourcePath = '/' . ltrim($request->path(), '/');
 
         /** @var array<string, mixed> $routeParameters */
@@ -169,7 +168,7 @@ final readonly class RequirePayment
             responseFactory: $this->psr17,
             streamFactory: $this->psr17,
             version: Version::from(ConfigReader::string($this->config, 'x402.version', 'v1')),
-            resourceResolver: static fn (ServerRequestInterface $psr) => $psr->getUri()->getPath(),
+            resourceResolver: static fn (): string => $resourcePath,
             // Global EnforcementPolicy is checked above (see $globalPredicate); the
             // core shouldEnforce slot stays at its null default.
             logger: $this->logger,
