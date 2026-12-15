@@ -302,6 +302,8 @@ with `X402_MAX_USD` or in the config:
 
 The limits are per payment: they do not cap the total. A call pays once. If the
 server redirects after the payment and asks for another one, you get that 402.
+The macro never signs a payment that stays valid for more than one day, so it
+skips an offer with a `maxTimeoutSeconds` above 86400.
 
 > [!IMPORTANT]
 > Every call signs a new payment, and so does every attempt of `->retry()`. A
@@ -667,6 +669,9 @@ the allow-list:
 ```
 
 The hard-block list applies regardless of what you add.
+
+If the cache cannot store a paid response, the buyer still gets it, and the
+error is in your log. The buyer cannot get it a second time.
 
 What gets skipped: range, partial, and negotiated responses bypass the
 cache and run fresh on each retry. Any of `Vary`, `Content-Range`,

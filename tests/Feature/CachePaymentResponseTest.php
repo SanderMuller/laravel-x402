@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cache\ArrayStore;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use X402\Facilitator\FacilitatorClient;
 use X402\Laravel\Facades\X402;
@@ -113,6 +116,26 @@ it('uses the configured cache_store when set', function (): void {
     $cache = $this->app->make(PaymentResponseCache::class);
 
     expect($cache)->toBeInstanceOf(PaymentResponseCache::class);
+});
+
+it('gives a charged buyer the page and logs an error when the cache write fails', function (): void {
+    $log = Log::spy();
+    Cache::extend('full', fn () => Cache::repository(new class extends ArrayStore {
+        public function put($key, $value, $seconds): bool
+        {
+            return false;
+        }
+    }));
+    config()->set('cache.stores.full', ['driver' => 'full']);
+    config()->set('x402.response_cache.cache_store', 'full');
+
+    $fake = X402::fake();
+    Route::get('/report', fn (): string => 'paid content')->middleware(['x402.cache', 'x402:0.01']);
+
+    $this->get('/report', ['PAYMENT-SIGNATURE' => paymentHeader()])->assertOk()->assertContent('paid content');
+
+    expect($fake->settleCalls())->toHaveCount(1);
+    $log->shouldHaveReceived('error')->once()->with(Mockery::pattern('/could not cache a paid response/'), Mockery::any());
 });
 
 it('named-route cache scoping shares hits across query-string variants', function (): void {

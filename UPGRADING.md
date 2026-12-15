@@ -99,6 +99,8 @@ within the limits that it can sign, instead of always the first offer. If there
 is none, it throws `X402\Exceptions\NoPayableOfferException` (an
 `X402Exception`) before signing.
 
+It also skips an offer whose payment stays valid for more than one day.
+
 If you pay more than $1 per call, raise the maximum. This also works with a
 published config that has no `spending_limits` yet:
 
@@ -168,12 +170,15 @@ The default facilitator settles on testnets only, and routes charge on Base
 mainnet unless you set a network. See
 [Networks and facilitators](README.md#networks-and-facilitators).
 
-### `php-x402` floor bumped to `^0.9`
+### `php-x402` floor bumped to `^0.9.1`
 
 Your routes also get these changes:
 
 - A HEAD request is never charged. It gets a 402, even with a payment.
 - A payment header with JSON that is not an object gets a 400.
+- A payment that stays valid for more than 30 days gets a 400, because not every
+  cache can remember it that long. Check tests that sign with a `validBefore` far
+  in the future, such as `9999999999`.
 
 See the
 [`php-x402` upgrade notes](https://github.com/SanderMuller/php-x402/blob/main/UPGRADING.md#from-08x-to-090)

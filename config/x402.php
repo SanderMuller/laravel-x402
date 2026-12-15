@@ -255,7 +255,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | How long a signed payment stays valid. The buyer is charged after the page
-    | ran, so this must be longer than your slowest paid page takes.
+    | ran, so this must be longer than your slowest paid page takes. Stay at
+    | one day (86400) or below: Http::withX402() refuses a longer offer.
     */
 
     'max_timeout_seconds' => (int) env('X402_MAX_TIMEOUT', 60),

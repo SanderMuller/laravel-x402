@@ -23,6 +23,7 @@ use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamFactoryInterface;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
@@ -161,6 +162,7 @@ final class X402ServiceProvider extends ServiceProvider
                 'version' => ConfigReader::protocolVersion($config),
                 'ttl' => ConfigReader::int($config, 'x402.response_cache.ttl', 3600),
                 'prefix' => ConfigReader::string($config, 'x402.response_cache.prefix', 'x402:idem:v2:'),
+                'logger' => $app->make(LoggerInterface::class),
                 // Route-aware cache scoping: prefer the matched route name
                 // (stable across query-string variants) and fall back to the
                 // raw URI path when the route is unnamed. Adopters who name
