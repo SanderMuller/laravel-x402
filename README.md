@@ -602,7 +602,8 @@ settle it yet (`X402_MAX_TIMEOUT`, 60 seconds by default).
 
 | What happened | Your route answers | The same payment sent again |
 |---|---|---|
-| The transaction is sent but not confirmed yet | 202, with the transaction in the body and in `PAYMENT-RESPONSE` | 200 once it confirmed, 202 while it has not, 402 if it failed |
+| The transaction is sent but not confirmed yet | 202, with the transaction in the body and in `PAYMENT-RESPONSE` | 200 once it confirmed, 202 while it has not, 400 if it failed |
+| The transaction failed, or the facilitator says that the nonce is used | 400, because the buyer may already have paid | 400 |
 | The facilitator gave an error | The exception reaches your error handler, so a 500 by default | Verified or settled again. 400 when that fails and the buyer may already have paid |
 | Your page failed | Its own answer. The buyer is not charged | Verified again, and charged if the page succeeds |
 
