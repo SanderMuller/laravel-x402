@@ -144,6 +144,16 @@ Your closure now runs once for every request to a paid route, also when the
 request has no payment. It ran for the facilitator calls only. This way
 `user_id` is still right when your controller logs the user out.
 
+### The payment history uses the queue you configured
+
+`X402_HISTORY_QUEUE` was ignored: the jobs went to the default queue. They now go
+to the queue you set. Without a worker for that queue, no history is written, so
+add it to your worker before you deploy:
+
+```bash
+php artisan queue:work --queue=default,payments   # your X402_HISTORY_QUEUE
+```
+
 ### The deprecated `BotDetector` and `FakeFacilitator` are gone
 
 Both were deprecated in 0.5.0. Use the `php-x402` classes, which have the same

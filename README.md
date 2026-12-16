@@ -331,7 +331,7 @@ without parsing the URL.
 ### Wallet drivers
 
 The buyer wallet used by `Http::withX402()` is selected by
-`x402.wallet.driver`. Two drivers ship in 0.8.0:
+`x402.wallet.driver`. Two drivers ship with the package:
 
 | Driver        | Setup                                                                     | When to use                                                  |
 |---------------|---------------------------------------------------------------------------|--------------------------------------------------------------|
@@ -565,8 +565,8 @@ X402::resourceFormatter(function (string $url): string {
 The formatter receives a URL string, not a live `Request`, so it
 survives queue serialisation and the async-webhook dispatch path. The
 `try/catch` is mandatory: `Route::getRoutes()->match()` throws when no
-route matches (which happens on URLs that came in via the async-webhook
-path), and an unhandled throw inside the formatter breaks event emission.
+route matches, and an exception in the formatter gives the buyer a 500
+instead of the content.
 
 > [!NOTE]
 > Hosts adding `belongsTo` relations (`User`, `Tenant`) extend the
@@ -585,10 +585,12 @@ php artisan x402:prune --before=2026-01-01 --status=settled
 php artisan x402:prune --before=7days --dry-run
 ```
 
-Schedule it from `app/Console/Kernel.php`:
+Schedule it in `routes/console.php`:
 
 ```php
-$schedule->command('x402:prune --before=30days --status=rejected')->daily();
+use Illuminate\Support\Facades\Schedule;
+
+Schedule::command('x402:prune --before=30days --status=rejected')->daily();
 ```
 
 ### Unfinished payments
@@ -833,7 +835,8 @@ for the version history, or [CHANGELOG.md](CHANGELOG.md).
 ## Upgrading
 
 Breaking changes between minor versions live in
-[UPGRADING.md](UPGRADING.md). `0.9.0` serves protocol v2 by default.
+[UPGRADING.md](UPGRADING.md). `0.9.0` serves protocol v2 by default and
+charges the buyer after your controller succeeds.
 `0.5.0` ships two source-level breaks
 (`MiddlewareSpec` immutability and the `PaymentSettled` / `PaymentRejected`
 constructor expansion) plus the `php-x402 ^0.4` cache-prefix migration.
