@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.9.1 - 2026-12-16
+
+<!-- verified-sha: f847ce4ba73594f047d94cf3738bca20830d66e7 -->
+
+## Breaking
+
+- `x402.cache` does nothing on protocol v1 any more, because v1 has no place for the new token. A v1 payment that is sent again gets a 400. Move to v2 to keep the cache. See [UPGRADING.md](https://github.com/SanderMuller/laravel-x402/blob/0.9.1/UPGRADING.md#from-090-to-091).
+
+## Changed
+
+- A failed settlement now answers 400 instead of 402 when the buyer may have been charged.
+- `Http::withX402()` now sends `extensions` back. Upgrade buyers too: older versions get a 400 instead of the cached page.
+
+## Fixed
+
+- Fixed a security problem: somebody could copy a settled payment from the blockchain and get the cached page of the buyer without paying. The query and the body of the buyer were not needed. Affects routes with `x402.cache` from 0.3.0 to 0.9.0. On 0.9.0, every paid route is also affected while a settlement is pending. Requires `php-x402` 0.9.4, which has the fix.
+
+**Full changelog:** https://github.com/SanderMuller/laravel-x402/compare/0.9.0...0.9.1
+
 ## 0.9.0 - 2026-12-16
 
 <!-- verified-sha: 0e8e519e6bca3fb0fb294f068b8fcc88bc19d572 -->
