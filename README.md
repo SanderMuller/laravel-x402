@@ -610,6 +610,10 @@ After such a 400, check the buyer's transactions on chain before you refund: the
 [payment history](#payment-history) can say `rejected`. The `php-x402` docs list
 [when a buyer can be charged without the content](https://github.com/SanderMuller/php-x402/blob/main/docs/unfinished-payments.md#charged-without-the-content).
 
+A pending payment is already public on chain. When a client does not send the
+`extensions` of the challenge back, or uses protocol v1, somebody else can send
+its payment first and get the content.
+
 Your controller can run a second time for the same payment. There is nothing to
 set up, but all workers must share the `replay.cache_store` cache. Use a driver
 with locks, such as `redis` or `database`.
@@ -629,11 +633,16 @@ Route::middleware([
 ])->get('/premium', PremiumController::class);
 ```
 
-Cache key: `(network, from, nonce, signature bytes, method, resource)`. A
-forged signature with the same nonce will not replay, and a retry against
-a different route (or method) cannot reuse another route's cached
+The cache key is the whole payment header, the method and the resource, so a
+retry against a different route (or method) cannot reuse another route's cached
 response. TTL defaults to 1 hour; it has to exceed the replay window
 (`X402_RESPONSE_CACHE_TTL`).
+
+> [!IMPORTANT]
+> A settlement publishes the signed payment on chain. So every 402 has a random
+> token in `extensions`, and only a payment that sends it back is cached.
+> `Http::withX402()` and the TypeScript, Python and Go clients of x402 v2 do
+> that. A client that does not, or that speaks v1, gets a 400 on a retry.
 
 > [!NOTE]
 > Cache scope is route-name-aware since 0.5.0. The service-provider

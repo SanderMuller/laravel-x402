@@ -31,7 +31,8 @@ function wrapForFacilitatorTest(FacilitatorClient $inner): DispatchingFacilitato
 
 /**
  * A v2 `PAYMENT-SIGNATURE` value for 0.01 USDC on Base mainnet, the offer
- * that `RequirePayment::using('0.01')` makes on the shipped config.
+ * that `RequirePayment::using('0.01')` makes on the shipped config. It has a
+ * retry token, as a client gets it from the challenge.
  *
  * @param  array<string, string>  $authorization  Overrides for the signed fields.
  */
@@ -60,6 +61,7 @@ function paymentHeader(string $signature = '0xdeadbeef', array $authorization = 
                 ...$authorization,
             ],
         ],
+        'extensions' => ['php-x402-retry-token' => ['info' => ['token' => bin2hex(random_bytes(16))]]],
     ], JSON_THROW_ON_ERROR));
 }
 
@@ -67,10 +69,10 @@ function paymentHeader(string $signature = '0xdeadbeef', array $authorization = 
  * Decode the v2 challenge of a 402 (or 400) response.
  *
  * @param  TestResponse<Response>  $response
- * @return array{x402Version: int, error: string, resource: array{url: string, description?: string}, accepts: non-empty-list<array{scheme: string, network: string, amount: string, asset: string, payTo: string}>}
+ * @return array{x402Version: int, error: string, resource: array{url: string, description?: string}, accepts: non-empty-list<array{scheme: string, network: string, amount: string, asset: string, payTo: string}>, extensions: array<string, mixed>}
  */
 function challengeOf(TestResponse $response): array
 {
-    /** @var array{x402Version: int, error: string, resource: array{url: string, description?: string}, accepts: non-empty-list<array{scheme: string, network: string, amount: string, asset: string, payTo: string}>} */
+    /** @var array{x402Version: int, error: string, resource: array{url: string, description?: string}, accepts: non-empty-list<array{scheme: string, network: string, amount: string, asset: string, payTo: string}>, extensions: array<string, mixed>} */
     return json_decode((string) base64_decode((string) $response->headers->get('PAYMENT-REQUIRED'), true), true, flags: JSON_THROW_ON_ERROR);
 }

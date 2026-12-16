@@ -81,6 +81,19 @@ it('forge guard — same (network, from, nonce) tuple but different signature by
         ->and(challengeOf($second)['error'])->toContain('replay');
 });
 
+it('does not give the page again for a payment without the retry token', function (): void {
+    X402::fake();
+    Route::middleware(['x402.cache', (string) RequirePayment::using('0.01')])->get('/public', fn (): string => 'paid-content');
+
+    // All of this payment is public on chain after the settlement.
+    $payment = (array) json_decode((string) base64_decode(paymentHeader(), true), true);
+    unset($payment['extensions']);
+    $header = base64_encode(json_encode($payment, JSON_THROW_ON_ERROR));
+
+    $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/public')->assertOk()->assertSee('paid-content');
+    $this->withHeader('PAYMENT-SIGNATURE', $header)->get('/public')->assertBadRequest()->assertDontSee('paid-content');
+});
+
 it('does not cache 402 responses', function (): void {
     $this->app->instance(FacilitatorClient::class, new StubFacilitator(verifyOk: false));
 

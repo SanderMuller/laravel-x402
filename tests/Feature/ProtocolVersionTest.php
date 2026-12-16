@@ -60,7 +60,7 @@ it('serves, settles and replays one payment on protocol v2 by default', function
         ->and($this->facilitatorHttp->calls)->toHaveCount(2);
 });
 
-it('serves, settles and replays one payment on protocol v1 when configured', function (): void {
+it('serves and settles one payment on protocol v1 when configured', function (): void {
     config()->set('x402.version', 'v1');
     // v1 names networks by slug. Without a map entry, the slug stays as it is.
     config()->set('x402.networks', []);
@@ -88,11 +88,10 @@ it('serves, settles and replays one payment on protocol v1 when configured', fun
             ->and($call['body']['paymentRequirements']['maxAmountRequired'])->toBe('10000');
     }
 
-    $retry = $this->get('/paid', ['X-PAYMENT' => sentPaymentHeader('X-PAYMENT')]);
+    // A v1 payment has no retry token, so anybody can build it again.
+    $this->get('/paid', ['X-PAYMENT' => sentPaymentHeader('X-PAYMENT')])->assertBadRequest();
 
-    expect($retry->getStatusCode())->toBe(200)
-        ->and($retry->getContent())->toBe($paid->body())
-        ->and($this->facilitatorHttp->calls)->toHaveCount(2);
+    expect($this->facilitatorHttp->calls)->toHaveCount(2);
 });
 
 it('speaks v2 when the config has no version key', function (): void {

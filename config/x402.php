@@ -221,6 +221,10 @@ return [
     |
     |     Route::middleware(['x402.cache', RequirePayment::using('0.01')])
     |
+    | Only a client that sends the `extensions` of the 402 back gets the page
+    | again. They hold a secret; the rest of a payment is public on chain. The
+    | x402 v2 clients do this. On v1 the middleware does nothing.
+    |
     | TTL must comfortably exceed `replay` TTL so retries past nonce expiry
     | still hit the cache.
     */
