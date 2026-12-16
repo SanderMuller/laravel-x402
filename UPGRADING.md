@@ -1,5 +1,25 @@
 # Upgrading
 
+## From 0.9.0 to 0.9.1
+
+### `x402.cache` needs protocol v2
+
+It now gives a page again only for a payment that sends the `extensions` of the
+402 back. They hold a random token; the rest of a payment is public on chain. x402
+v2 clients send them back, and so does `Http::withX402()` since 0.9.1.
+
+Protocol v1 has no `extensions`. On v1 the middleware does nothing, and a payment
+that is sent again gets a 400.
+
+If a test sends the same payment twice through `x402.cache`, put the `extensions`
+of a 402 from your route in that payment.
+
+### A failed settlement can answer 400
+
+When the transaction failed, or its nonce is used, the buyer may have been charged.
+Your route now answers 400 instead of 402, because a 402 makes clients pay again.
+See [Unfinished payments](README.md#unfinished-payments).
+
 ## From 0.8.x to 0.9.0
 
 ### The buyer is charged after your controller succeeds
@@ -68,6 +88,8 @@ X402_NETWORK=base
 ```
 
 Use names in your routes too: `RequirePayment::using('0.01', network: 'base')`.
+
+The `x402.cache` middleware does nothing on v1 since 0.9.1.
 
 ### Pass the version if you build `CoinbaseFacilitator` yourself
 
