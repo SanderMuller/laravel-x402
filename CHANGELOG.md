@@ -5,6 +5,56 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.9.0 - 2026-12-16
+
+<!-- verified-sha: 0e8e519e6bca3fb0fb294f068b8fcc88bc19d572 -->
+
+## Breaking
+
+- Read [UPGRADING.md](https://github.com/SanderMuller/laravel-x402/blob/0.9.0/UPGRADING.md) before you upgrade. It has the steps for each change below.
+- The buyer is charged after your controller succeeds. A page that answers 4xx or 5xx, or throws, is not charged. The charge can still fail after your controller ran, so move work that cannot be undone to a `PaymentSettled` listener. Return your response: output that the controller sends itself reaches the buyer before the charge.
+- Removed `$request->x402Settle()`, because there is no receipt yet when your controller runs. `$request->x402Verify()` says who pays, and the `PaymentSettled` event has the transaction:
+
+  ```diff
+  -$payer = $request->x402Settle()?->payer;
+  +$payer = $request->x402Verify()?->payer;
+  ```
+- Routes serve protocol v2 by default. A v2 route ignores `X-PAYMENT`, so buyers need a client that speaks v2. A published config stays on v1 until you set `X402_VERSION=v2`. To keep v1, see [Staying on v1](https://github.com/SanderMuller/laravel-x402/blob/0.9.0/UPGRADING.md#staying-on-v1).
+- `Http::withX402()` pays at most $1 per payment, in USDC only. Without an offer within the limits it throws `NoPayableOfferException`. Raise the maximum with `X402_MAX_USD`, or allow other tokens in `spending_limits`.
+- A settlement that is not confirmed yet answers 202 instead of 402. It dispatches `PaymentPending` instead of `PaymentRejected`, and `x402_payments.status` can be `pending`.
+- The payment history uses the queue in `X402_HISTORY_QUEUE`, which was ignored. Without a worker for that queue, no history is written. Add it to your worker before you deploy.
+- `RequirePayment` needs a `PendingPaymentStoreContract` and a `PaymentContextRegistry`. If you build it by hand, use `app(RequirePayment::class)`.
+- Removed `X402\Laravel\Detection\BotDetector` and `X402\Laravel\Testing\FakeFacilitator`, deprecated since 0.5.0. Use `X402\Server\BotDetector` and `X402\Testing\FakeFacilitator`.
+- Requires `php-x402` `^0.9.2`. A payment for less than the price, or one that stays valid for more than 30 days, gets a 400. Check tests that sign with a fixed amount or with a `validBefore` far in the future.
+
+## Added
+
+- Buyers can send the same payment again after a 202, a facilitator error or a failed page.
+- Added the `PaymentPending` event and the `Payment::pending()` scope.
+
+## Changed
+
+- `X402::capturePaymentContext()` runs once for each request to a paid route, before your controller.
+- HEAD requests are never charged.
+- `x402.cache` serves and logs a paid page that it cannot store.
+
+## Fixed
+
+- Fixed payments signed for less than the price reaching the facilitator. A buyer could underpay if your facilitator does not check the amount. The official TypeScript, Go and Python facilitators do. Affects 0.1.0–0.8.1.
+- Fixed routes on other networks asking for the USDC contract of Base.
+- Fixed a failing payment listener or history write costing a charged buyer the content.
+- Fixed `Http::withX402()` payments that servers refused.
+- Fixed paid file downloads running out of memory after the charge.
+- Fixed `x402.cache` answering 500 for PDFs and images with a MySQL `database` cache, after the charge.
+- Fixed payments missing from the history when the URL is longer than 2048 characters.
+- Fixed `x402:list-routes` showing `base` for routes that use the configured network.
+
+```bash
+composer require "sandermuller/laravel-x402:^0.9"
+```
+
+**Full changelog:** https://github.com/SanderMuller/laravel-x402/compare/0.8.1...0.9.0
+
 ## 0.8.1 - 2026-12-15
 
 <!-- verified-sha: 55a8a6e367ce23bf28bba17c5ef809085c44a0dd -->
