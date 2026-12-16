@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Fixed
 
-- Fixed a security problem: somebody could copy a settled payment from the blockchain and get the cached page of the buyer without paying. The query and the body of the buyer were not needed. Affects routes with `x402.cache` from 0.3.0 to 0.9.0. On 0.9.0, every paid route is also affected while a settlement is pending. Requires `php-x402` 0.9.4, which has the fix.
+- Fixed a security problem: somebody could copy a settled payment from the blockchain and get the cached page of the buyer without paying. The query and the body of the buyer were not needed. Affects routes with `x402.cache` from 0.3.0 to 0.9.0. On 0.9.0, every paid route is also affected while a settlement is pending. Requires `php-x402` 0.9.4, which has the fix. See [GHSA-xqqc-j8xm-8fcp](https://github.com/SanderMuller/php-x402/security/advisories/GHSA-xqqc-j8xm-8fcp).
 
 **Full changelog:** https://github.com/SanderMuller/laravel-x402/compare/0.9.0...0.9.1
 
