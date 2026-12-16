@@ -3,7 +3,7 @@
 HTTP 402 stablecoin payments for Laravel routes.
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/sandermuller/laravel-x402.svg?style=flat-square)](https://packagist.org/packages/sandermuller/laravel-x402)
-[![Tests](https://img.shields.io/github/actions/workflow/status/sandermuller/laravel-x402/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/sandermuller/laravel-x402/actions/workflows/run-tests.yml)
+[![Tests](https://github.com/SanderMuller/laravel-x402/actions/workflows/run-tests.yml/badge.svg?branch=main)](https://github.com/SanderMuller/laravel-x402/actions/workflows/run-tests.yml)
 [![Total Downloads](https://img.shields.io/packagist/dt/sandermuller/laravel-x402.svg?style=flat-square)](https://packagist.org/packages/sandermuller/laravel-x402)
 [![License](https://img.shields.io/packagist/l/sandermuller/laravel-x402.svg?style=flat-square)](LICENSE)
 
