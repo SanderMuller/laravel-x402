@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace X402\Laravel;
 
 use Aws\Kms\KmsClient;
+use GuzzleHttp\Client;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
@@ -119,6 +120,12 @@ final class X402ServiceProvider extends ServiceProvider
         $this->app->bind(ResponseFactoryInterface::class, fn (Application $app) => $app->make(Psr17Factory::class));
         $this->app->bind(StreamFactoryInterface::class, fn (Application $app) => $app->make(Psr17Factory::class));
         $this->app->bind(ClientInterface::class, GuzzlePsrClient::class);
+
+        // Not only on the default facilitator: a `FacilitatorResolver` builds
+        // its own with this client. The official Python and Go clients use 90.
+        $this->app->bind(GuzzlePsrClient::class, static fn (Application $app): GuzzlePsrClient => new GuzzlePsrClient(new Client([
+            'timeout' => ConfigReader::int($app->make(Repository::class), 'x402.facilitator.timeout', 90),
+        ])));
 
         $this->app->singleton(PsrHttpFactory::class, function (Application $app): PsrHttpFactory {
             $f = $app->make(Psr17Factory::class);

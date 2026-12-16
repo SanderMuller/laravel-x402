@@ -126,6 +126,11 @@ return [
     | The default, https://x402.org/facilitator, settles on testnets only. To
     | take payments on Base mainnet, set the URL of a facilitator that
     | supports it, and its "auth" headers if it needs them.
+    |
+    | "timeout" is how many seconds to wait for an answer; 0 waits forever. A
+    | facilitator can answer only after the transaction is confirmed, so a low
+    | value can charge the buyer without an answer. Stay below the time after
+    | which your platform stops a request, such as the limit of a Lambda.
     */
 
     'facilitator' => [
@@ -133,6 +138,7 @@ return [
         'auth' => [
             // 'Authorization' => 'Bearer ' . env('X402_FACILITATOR_TOKEN'),
         ],
+        'timeout' => (int) env('X402_FACILITATOR_TIMEOUT', 90),
     ],
 
     /*

@@ -604,7 +604,7 @@ settle it yet (`X402_MAX_TIMEOUT`, 60 seconds by default).
 |---|---|---|
 | The transaction is sent but not confirmed yet | 202, with the transaction in the body and in `PAYMENT-RESPONSE` | 200 once it confirmed, 202 while it has not, 400 if it failed |
 | The transaction failed, or the facilitator says that the nonce is used | 400, because the buyer may already have paid | 400 |
-| The facilitator gave an error | The exception reaches your error handler, so a 500 by default | Verified or settled again. 400 when that fails and the buyer may already have paid |
+| The facilitator gave an error, or no answer in time (`X402_FACILITATOR_TIMEOUT`) | The exception reaches your error handler, so a 500 by default | Verified or settled again. 400 when that fails and the buyer may already have paid |
 | Your page failed | Its own answer. The buyer is not charged | Verified again, and charged if the page succeeds |
 
 After such a 400, check the buyer's transactions on chain before you refund: the
@@ -791,6 +791,7 @@ The most-set keys (see `config/x402.php` for the full reference):
 | `asset.address` | `X402_ASSET_ADDRESS` | USDC on Base. An `assets` entry with the same symbol wins, and the shipped config has one for `USDC`. |
 | `assets` | _(array)_ | Symbol → `{address, decimals, eip712}` map. Resolved when `RequirePayment::using('0.01', 'PYUSD')` picks a non-default asset. |
 | `facilitator.url` | `X402_FACILITATOR_URL` | `https://x402.org/facilitator` (testnets only) |
+| `facilitator.timeout` | `X402_FACILITATOR_TIMEOUT` | `90` — seconds to wait for the facilitator. Applies to the `ClientInterface` that this package binds. `0` waits forever. |
 | `wallet.driver` | `X402_WALLET_DRIVER` | `private_key` (also `kms`; see Wallet drivers recipe) |
 | `wallet.private_key` | `X402_PRIVATE_KEY` | — (required when `driver=private_key`) |
 | `wallet.kms.provider` | `X402_WALLET_KMS_PROVIDER` | — (`aws`; required when `driver=kms`) |
