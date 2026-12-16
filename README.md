@@ -671,7 +671,9 @@ the allow-list:
 The hard-block list applies regardless of what you add.
 
 If the cache cannot store a paid response, the buyer still gets it, and the
-error is in your log. The buyer cannot get it a second time.
+reason is in your log. The buyer cannot get it a second time. This also
+happens to a large page: the cache skips a body when eight times its size
+does not fit in the free memory (`memory_limit`).
 
 What gets skipped: range, partial, and negotiated responses bypass the
 cache and run fresh on each retry. Any of `Vary`, `Content-Range`,
