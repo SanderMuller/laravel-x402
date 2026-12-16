@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.9.2 - 2026-12-16
+
+<!-- verified-sha: e0a4364fb916ae1c5a63403a4ba9e91c9c46febd -->
+
+## Added
+
+- Added `x402.facilitator.timeout` (`X402_FACILITATOR_TIMEOUT`). Set it below the time after which your platform stops a request.
+
+## Changed
+
+- Requests to the facilitator now stop after 90 seconds by default. They had no limit before.
+- The limit also applies to your own classes that get `Psr\Http\Client\ClientInterface` from this package.
+
+**Full changelog:** https://github.com/SanderMuller/laravel-x402/compare/0.9.1...0.9.2
+
 ## 0.9.1 - 2026-12-16
 
 <!-- verified-sha: f847ce4ba73594f047d94cf3738bca20830d66e7 -->
