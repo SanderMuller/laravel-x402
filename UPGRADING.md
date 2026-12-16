@@ -180,10 +180,13 @@ The default facilitator settles on testnets only, and routes charge on Base
 mainnet unless you set a network. See
 [Networks and facilitators](README.md#networks-and-facilitators).
 
-### `php-x402` floor bumped to `^0.9.1`
+### `php-x402` floor bumped to `^0.9.2`
 
 Your routes also get these changes:
 
+- A payment for less than the price gets a 400, also when your facilitator would
+  accept it. So does a v2 payment whose `accepted` offer has another amount, asset
+  or `payTo` than yours. Check tests that sign with a fixed amount.
 - A HEAD request is never charged. It gets a 402, even with a payment.
 - A payment header with JSON that is not an object gets a 400.
 - A payment that stays valid for more than 30 days gets a 400, because not every
