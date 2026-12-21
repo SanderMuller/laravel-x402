@@ -48,19 +48,14 @@
         "pestphp/pest-plugin-laravel": "^5.0.1",
         "pestphp/pest-plugin-phpstan": "^5.2.1",
         "pestphp/pest-plugin-rector": "^5.0.4",
-        "phpstan/extension-installer": "^1.4.3",
-        "phpstan/phpstan-deprecation-rules": "^2.0.5",
         "phpstan/phpstan-phpunit": "^2.0.18",
-        "phpstan/phpstan-strict-rules": "^2.0.12",
         "rector/rector": "^2.9",
         "sandermuller/boost-skills": "^2.44.0",
         "sandermuller/package-boost-laravel": "^1.1",
+        "sandermuller/phpstan-preset": "^2.4",
         "sandermuller/rector-preset": "^2.9",
-        "spaze/phpstan-disallowed-calls": "^4.14",
         "stolt/php-lean": "^0.9.3",
-        "symplify/phpstan-rules": "^14.19",
-        "tomasvotruba/cognitive-complexity": "^1.2",
-        "tomasvotruba/type-coverage": "^2.3.6"
+        "symplify/phpstan-rules": "^14.19"
     },
     "suggest": {
         "aws/aws-sdk-php": "Required when X402_WALLET_DRIVER=kms and X402_WALLET_KMS_PROVIDER=aws — wires the buyer wallet to AWS KMS so the signing key never touches PHP."
