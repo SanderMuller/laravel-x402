@@ -65,7 +65,8 @@ it('charges for a redirect that a later middleware throws', function (): void {
 });
 
 it('does not load a paid file into memory', function (Closure $page): void {
-    $size = 32 * 1024 * 1024;
+    // The mime type check alone takes about 16 MB on PHP 8.6, so the file must be well over twice that.
+    $size = 64 * 1024 * 1024;
     $file = tempnam(sys_get_temp_dir(), 'x402');
     File::put($file, str_repeat('a', $size));
     Route::get('/report', fn () => $page($file))->middleware('x402:0.01');
@@ -83,7 +84,7 @@ it('does not load a paid file into memory', function (Closure $page): void {
 })->with([
     'file' => [fn (string $file): Response => response()->file($file)],
     'stream' => [fn (): Response => response()->stream(function (): void {
-        for ($megabyte = 0; $megabyte < 32; ++$megabyte) {
+        for ($megabyte = 0; $megabyte < 64; ++$megabyte) {
             echo str_repeat('a', 1024 * 1024);
         }
     })],
